@@ -1,0 +1,247 @@
+import math
+
+import torch
+import torch.nn as nn
+
+# Same special token ids as vocab.py. The sentencepiece tokenizer is trained
+# to use these exact ids too.
+PAD_ID = 0
+SOS_ID = 1
+EOS_ID = 2
+UNK_ID = 3
+
+
+class PositionalEncoding(nn.Module):
+    # The sine/cosine table from positional.py, built once for every position
+    # up to max_len and added to a whole batch of embeddings.
+    def __init__(self, d_model, max_len=512):
+        super().__init__()
+        pe = torch.zeros(max_len, d_model)
+        position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
+        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
+        pe[:, 0::2] = torch.sin(position * div_term)
+        pe[:, 1::2] = torch.cos(position * div_term)
+        # A buffer moves with .to(device) and is saved in checkpoints, but is not trained.
+        self.register_buffer("pe", pe, persistent=False)
+
+    def forward(self, x):
+        # x: (batch, seq_len, d_model)
+        return x + self.pe[: x.size(1)]
+
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, d_model, n_heads, dropout):
+        super().__init__()
+        assert d_model % n_heads == 0, "d_model must divide evenly into heads"
+        self.n_heads = n_heads
+        self.d_head = d_model // n_heads
+        self.q_proj = nn.Linear(d_model, d_model)
+        self.k_proj = nn.Linear(d_model, d_model)
+        self.v_proj = nn.Linear(d_model, d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def split_heads(self, x):
+        # (batch, seq, d_model) -> (batch, heads, seq, d_head)
+        b, s, _ = x.shape
+        return x.view(b, s, self.n_heads, self.d_head).transpose(1, 2)
+
+    def forward(self, query, key, value, mask=None):
+        q = self.split_heads(self.q_proj(query))
+        k = self.split_heads(self.k_proj(key))
+        v = self.split_heads(self.v_proj(value))
+
+        # Scaled dot-product attention: how much each query word looks at each key word
+        scores = q @ k.transpose(-2, -1) / math.sqrt(self.d_head)
+        if mask is not None:
+            # mask is True where attention is allowed
+            scores = scores.masked_fill(~mask, float("-inf"))
+        weights = self.dropout(torch.softmax(scores, dim=-1))
+        out = weights @ v
+
+        # (batch, heads, seq, d_head) -> (batch, seq, d_model)
+        b, _, s, _ = out.shape
+        out = out.transpose(1, 2).reshape(b, s, self.n_heads * self.d_head)
+        return self.out_proj(out)
+
+
+class FeedForward(nn.Module):
+    def __init__(self, d_model, d_ff, dropout):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(d_model, d_ff),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_ff, d_model),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+
+# Both layer types use pre-norm (LayerNorm before each sublayer). The original
+# paper puts it after, but pre-norm trains more reliably on small setups.
+class EncoderLayer(nn.Module):
+    def __init__(self, d_model, n_heads, d_ff, dropout):
+        super().__init__()
+        self.self_attn = MultiHeadAttention(d_model, n_heads, dropout)
+        self.ff = FeedForward(d_model, d_ff, dropout)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x, src_mask):
+        h = self.norm1(x)
+        x = x + self.dropout(self.self_attn(h, h, h, src_mask))
+        x = x + self.dropout(self.ff(self.norm2(x)))
+        return x
+
+
+class DecoderLayer(nn.Module):
+    def __init__(self, d_model, n_heads, d_ff, dropout):
+        super().__init__()
+        self.self_attn = MultiHeadAttention(d_model, n_heads, dropout)
+        self.cross_attn = MultiHeadAttention(d_model, n_heads, dropout)
+        self.ff = FeedForward(d_model, d_ff, dropout)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.norm3 = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x, memory, src_mask, tgt_mask):
+        # 1. Look at the Malayalam words written so far (never the future ones)
+        h = self.norm1(x)
+        x = x + self.dropout(self.self_attn(h, h, h, tgt_mask))
+        # 2. Look at the encoded English sentence
+        h = self.norm2(x)
+        x = x + self.dropout(self.cross_attn(h, memory, memory, src_mask))
+        x = x + self.dropout(self.ff(self.norm3(x)))
+        return x
+
+
+def make_src_mask(src):
+    # (batch, src_len) -> (batch, 1, 1, src_len), True for real tokens
+    return (src != PAD_ID)[:, None, None, :]
+
+
+def make_tgt_mask(tgt):
+    # Padding mask combined with a lower-triangular "no peeking ahead" mask
+    # -> (batch, 1, tgt_len, tgt_len)
+    t = tgt.size(1)
+    causal = torch.tril(torch.ones(t, t, dtype=torch.bool, device=tgt.device))
+    return (tgt != PAD_ID)[:, None, None, :] & causal[None, None]
+
+
+class Transformer(nn.Module):
+    def __init__(self, vocab_size, d_model=256, n_heads=4, n_layers=4, d_ff=1024, dropout=0.1, max_len=512):
+        super().__init__()
+        self.config = dict(
+            vocab_size=vocab_size, d_model=d_model, n_heads=n_heads,
+            n_layers=n_layers, d_ff=d_ff, dropout=dropout, max_len=max_len,
+        )
+        self.d_model = d_model
+        # English and Malayalam share one subword vocabulary, so one embedding
+        # table serves the encoder, the decoder and the output layer.
+        self.embedding = nn.Embedding(vocab_size, d_model, padding_idx=PAD_ID)
+        self.pos = PositionalEncoding(d_model, max_len)
+        self.dropout = nn.Dropout(dropout)
+        self.encoder_layers = nn.ModuleList(EncoderLayer(d_model, n_heads, d_ff, dropout) for _ in range(n_layers))
+        self.decoder_layers = nn.ModuleList(DecoderLayer(d_model, n_heads, d_ff, dropout) for _ in range(n_layers))
+        self.encoder_norm = nn.LayerNorm(d_model)
+        self.decoder_norm = nn.LayerNorm(d_model)
+        self.out_proj = nn.Linear(d_model, vocab_size, bias=False)
+        self.out_proj.weight = self.embedding.weight
+
+        nn.init.normal_(self.embedding.weight, mean=0.0, std=d_model ** -0.5)
+        with torch.no_grad():
+            self.embedding.weight[PAD_ID].zero_()
+
+    def embed(self, ids):
+        return self.dropout(self.pos(self.embedding(ids) * math.sqrt(self.d_model)))
+
+    def encode(self, src):
+        src_mask = make_src_mask(src)
+        x = self.embed(src)
+        for layer in self.encoder_layers:
+            x = layer(x, src_mask)
+        return self.encoder_norm(x), src_mask
+
+    def decode(self, tgt, memory, src_mask):
+        tgt_mask = make_tgt_mask(tgt)
+        x = self.embed(tgt)
+        for layer in self.decoder_layers:
+            x = layer(x, memory, src_mask, tgt_mask)
+        return self.out_proj(self.decoder_norm(x))
+
+    def forward(self, src, tgt):
+        # src: English ids (batch, src_len)
+        # tgt: Malayalam ids starting with <SOS> (batch, tgt_len)
+        # returns scores for the next word at every position (batch, tgt_len, vocab)
+        memory, src_mask = self.encode(src)
+        return self.decode(tgt, memory, src_mask)
+
+    @torch.no_grad()
+    def greedy_decode(self, src, max_len=128):
+        # Translate a batch by repeatedly picking the most likely next word.
+        # A translation is rarely more than twice as long as its source.
+        max_len = min(max_len, 2 * src.size(1) + 10)
+        memory, src_mask = self.encode(src)
+        b = src.size(0)
+        out = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
+        done = torch.zeros(b, dtype=torch.bool, device=src.device)
+        for _ in range(max_len):
+            logits = self.decode(out, memory, src_mask)[:, -1]
+            next_id = logits.argmax(-1)
+            # Sentences that already finished just get padding
+            next_id = next_id.masked_fill(done, PAD_ID)
+            out = torch.cat([out, next_id[:, None]], dim=1)
+            done |= next_id == EOS_ID
+            if done.all():
+                break
+        return [strip_special(row) for row in out[:, 1:].tolist()]
+
+    @torch.no_grad()
+    def beam_search(self, src, beam_size=4, max_len=128, length_penalty=1.0):
+        # Translate one sentence (src: (1, src_len)) keeping the beam_size best
+        # partial translations at each step instead of only the single best.
+        max_len = min(max_len, 2 * src.size(1) + 10)
+        memory, src_mask = self.encode(src)
+        device = src.device
+        beams = torch.full((1, 1), SOS_ID, dtype=torch.long, device=device)
+        scores = torch.zeros(1, device=device)
+        finished = []  # (normalised score, ids)
+
+        for step in range(1, max_len + 1):
+            n = beams.size(0)
+            logits = self.decode(beams, memory.expand(n, -1, -1), src_mask.expand(n, -1, -1, -1))[:, -1]
+            log_probs = torch.log_softmax(logits, dim=-1)
+            candidates = (scores[:, None] + log_probs).view(-1)
+            top_scores, top_idx = candidates.topk(min(2 * beam_size, candidates.numel()))
+
+            new_beams, new_scores = [], []
+            for score, idx in zip(top_scores.tolist(), top_idx.tolist()):
+                beam_id, token = divmod(idx, log_probs.size(-1))
+                if token == EOS_ID:
+                    finished.append((score / step ** length_penalty, beams[beam_id, 1:].tolist()))
+                else:
+                    new_beams.append(torch.cat([beams[beam_id], beams.new_tensor([token])]))
+                    new_scores.append(score)
+                if len(new_beams) == beam_size:
+                    break
+
+            # Stop once beam_size translations have ended with <EOS>
+            if len(finished) >= beam_size or not new_beams:
+                break
+            beams = torch.stack(new_beams)
+            scores = torch.tensor(new_scores, device=device)
+
+        if not finished:
+            finished = [(s / max_len ** length_penalty, b[1:].tolist()) for s, b in zip(scores.tolist(), beams)]
+        return strip_special(max(finished, key=lambda f: f[0])[1])
+
+
+def strip_special(ids):
+    # Cut at <EOS> and drop padding
+    if EOS_ID in ids:
+        ids = ids[: ids.index(EOS_ID)]
+    return [i for i in ids if i not in (PAD_ID, SOS_ID)]
