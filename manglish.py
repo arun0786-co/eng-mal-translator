@@ -33,7 +33,7 @@ CONSONANTS = {
 CLUSTERS = {
     "ങ്ങ": "ng", "ങ്ക": "nk", "ഞ്ഞ": "nj", "ഞ്ച": "nch", "ണ്ട": "nd", "ന്റ": "nt",
     "ന്ത": "nth", "ന്ദ": "nd", "മ്പ": "mb", "റ്റ": "tt", "ച്ച": "ch", "ച്ഛ": "chh",
-    "ക്ഷ": "ksh", "ജ്ഞ": "jn", "ത്ത": "tth", "ട്ട": "tt",
+    "ക്ഷ": "ksh", "ജ്ഞ": "jn", "ത്ത": "tth", "ട്ട": "tt", "സ്റ്റ": "st",
 }
 SIGNS = {
     "ം": "m", "ഃ": "h",
@@ -63,7 +63,10 @@ def to_manglish(text):
             continue
 
         cons = m.group()
-        out.append(CLUSTERS.get(cons) or CONSONANTS[cons])
+        if cons == "ട" and i > 0 and "\u0d00" <= text[i - 1] <= "\u0d7f":
+            out.append("d")  # inside a word ട sounds like d: നിങ്ങളുടെ -> ningalude
+        else:
+            out.append(CLUSTERS.get(cons) or CONSONANTS[cons])
         i = m.end()
         nxt = text[i] if i < len(text) else ""
         if nxt in VOWEL_SIGNS:
