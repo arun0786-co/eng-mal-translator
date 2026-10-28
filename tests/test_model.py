@@ -62,7 +62,7 @@ def test_learns_the_sun_rises():
         opt.step()
     model.eval()
     assert model.greedy_decode(src) == [[7, 8]]
-    assert model.beam_search(src, beam_size=3) == [7, 8]
+    assert model.beam_search(src, beam_size=3) == [[7, 8]]
 
 
 def test_greedy_decode_batch_handles_different_lengths():
@@ -100,6 +100,54 @@ def test_greedy_decode_matches_full_recompute():
         done |= next_id == EOS_ID
     expected = [strip_special(row) for row in out[:, 1:].tolist()]
     assert model.greedy_decode(src, max_len=12) == expected
+
+
+def reference_beam_search(model, src, beam_size, max_len=128, length_penalty=1.0):
+    # The simple one-sentence version: re-runs the decoder over every prefix
+    # and handles candidates one by one. src: (1, src_len), no padding.
+    max_len = min(max_len, 2 * src.size(1) + 10)
+    memory, src_mask = model.encode(src)
+    beams = torch.full((1, 1), SOS_ID)
+    scores = torch.zeros(1)
+    finished = []
+    for step in range(1, max_len + 1):
+        n = beams.size(0)
+        logits = model.decode(beams, memory.expand(n, -1, -1), src_mask.expand(n, -1, -1, -1))[:, -1]
+        log_probs = torch.log_softmax(logits, dim=-1)
+        top_scores, top_idx = (scores[:, None] + log_probs).view(-1).topk(2 * beam_size)
+        new_beams, new_scores = [], []
+        for score, idx in zip(top_scores.tolist(), top_idx.tolist()):
+            beam_id, token = divmod(idx, log_probs.size(-1))
+            if token == EOS_ID:
+                finished.append((score / step ** length_penalty, beams[beam_id, 1:].tolist()))
+            else:
+                new_beams.append(torch.cat([beams[beam_id], torch.tensor([token])]))
+                new_scores.append(score)
+            if len(new_beams) == beam_size:
+                break
+        if len(finished) >= beam_size:
+            break
+        beams = torch.stack(new_beams)
+        scores = torch.tensor(new_scores)
+    if not finished:
+        finished = [(s / max_len ** length_penalty, b[1:].tolist()) for s, b in zip(scores.tolist(), beams)]
+    return strip_special(max(finished, key=lambda f: f[0])[1])
+
+
+def test_batched_beam_search_matches_reference():
+    # Small vocab with a boosted <EOS> so some beams end early and others run
+    # to the length limit, covering both ways a sentence can finish
+    for seed in range(5):
+        torch.manual_seed(seed)
+        model = Transformer(12, d_model=32, n_heads=4, n_layers=2, d_ff=64, dropout=0.0).eval()
+        with torch.no_grad():
+            model.embedding.weight[EOS_ID] *= 1.5 + seed * 0.3
+        sentences = [torch.randint(4, 12, (n,)).tolist() for n in (5, 3, 7, 2)]
+        batch = torch.zeros(len(sentences), 7, dtype=torch.long)
+        for row, ids in enumerate(sentences):
+            batch[row, : len(ids)] = torch.tensor(ids)
+        expected = [reference_beam_search(model, torch.tensor([ids]), beam_size=3) for ids in sentences]
+        assert model.beam_search(batch, beam_size=3) == expected
 
 
 def test_strip_special():

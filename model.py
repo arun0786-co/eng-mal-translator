@@ -232,42 +232,72 @@ class Transformer(nn.Module):
 
     @torch.no_grad()
     def beam_search(self, src, beam_size=4, max_len=128, length_penalty=1.0):
-        # Translate one sentence (src: (1, src_len)) keeping the beam_size best
-        # partial translations at each step instead of only the single best.
-        max_len = min(max_len, 2 * src.size(1) + 10)
+        # Translate a batch, keeping the beam_size best partial translations of
+        # each sentence at every step instead of only the single best one.
+        # Each sentence gets k rows, so the decoder runs on (batch * k) rows.
+        b, k, device = src.size(0), beam_size, src.device
+        limits = torch.clamp(2 * (src != PAD_ID).sum(1) + 10, max=max_len).tolist()
         memory, src_mask = self.encode(src)
-        device = src.device
-        beams = torch.full((1, 1), SOS_ID, dtype=torch.long, device=device)
-        scores = torch.zeros(1, device=device)
-        finished = []  # (normalised score, ids)
+        memory = memory.repeat_interleave(k, dim=0)
+        src_mask = src_mask.repeat_interleave(k, dim=0)
+        cache = self.new_cache()
+        tokens = torch.full((b * k, 1), SOS_ID, dtype=torch.long, device=device)
+        # Only beam 0 is alive at the start, otherwise the first step would
+        # pick the same word k times
+        scores = torch.full((b, k), float("-inf"), device=device)
+        scores[:, 0] = 0.0
+        offsets = torch.arange(b, device=device)[:, None] * k
+        rank = torch.arange(2 * k, device=device)
+        finished = [[] for _ in range(b)]  # per sentence: (normalised score, ids)
+        done = [False] * b
 
-        for step in range(1, max_len + 1):
-            n = beams.size(0)
-            logits = self.decode(beams, memory.expand(n, -1, -1), src_mask.expand(n, -1, -1, -1))[:, -1]
-            log_probs = torch.log_softmax(logits, dim=-1)
-            candidates = (scores[:, None] + log_probs).view(-1)
-            top_scores, top_idx = candidates.topk(min(2 * beam_size, candidates.numel()))
+        for step in range(1, max(limits) + 1):
+            log_probs = torch.log_softmax(self.decode_step(tokens[:, -1:], memory, src_mask, cache, step - 1), dim=-1)
+            vocab = log_probs.size(-1)
+            candidates = (scores.view(-1, 1) + log_probs).view(b, k * vocab)
+            # 2k candidates per sentence: at most k of them can be <EOS>, so
+            # at least k are left to continue
+            top_scores, top_idx = candidates.topk(2 * k, dim=1)
+            beam_id, token = top_idx // vocab, top_idx % vocab
+            is_eos = token == EOS_ID
 
-            new_beams, new_scores = [], []
-            for score, idx in zip(top_scores.tolist(), top_idx.tolist()):
-                beam_id, token = divmod(idx, log_probs.size(-1))
-                if token == EOS_ID:
-                    finished.append((score / step ** length_penalty, beams[beam_id, 1:].tolist()))
-                else:
-                    new_beams.append(torch.cat([beams[beam_id], beams.new_tensor([token])]))
-                    new_scores.append(score)
-                if len(new_beams) == beam_size:
-                    break
+            # An <EOS> candidate ends a translation if it ranks above the k-th
+            # candidate that continues
+            continuing_before = torch.cumsum(~is_eos, dim=1) - (~is_eos).long()
+            ends = (is_eos & (continuing_before < k)).nonzero().tolist()
+            if ends:
+                end_scores, end_beams = top_scores.tolist(), beam_id.tolist()
+                for i, j in ends:
+                    if not done[i]:
+                        ids = tokens[i * k + end_beams[i][j], 1:].tolist()
+                        finished[i].append((end_scores[i][j] / step ** length_penalty, ids))
 
-            # Stop once beam_size translations have ended with <EOS>
-            if len(finished) >= beam_size or not new_beams:
+            # The best k candidates that do not end become the new beams
+            keep = (is_eos.long() * 2 * k + rank).argsort(dim=1)[:, :k]
+            scores = top_scores.gather(1, keep)
+            parents = (beam_id.gather(1, keep) + offsets).view(-1)
+            tokens = torch.cat([tokens[parents], token.gather(1, keep).view(-1, 1)], dim=1)
+            # Each beam continues from its parent's cached keys/values
+            for layer_cache in cache:
+                for part in layer_cache.values():
+                    part["k"], part["v"] = part["k"][parents], part["v"][parents]
+
+            for i in range(b):
+                if done[i]:
+                    continue
+                if len(finished[i]) >= k:
+                    done[i] = True
+                elif step == limits[i]:
+                    # Out of room: fall back to the unfinished beams if nothing ended
+                    if not finished[i]:
+                        alive = scores[i].tolist()
+                        finished[i] = [(s / step ** length_penalty, tokens[i * k + j, 1:].tolist())
+                                       for j, s in enumerate(alive)]
+                    done[i] = True
+            if all(done):
                 break
-            beams = torch.stack(new_beams)
-            scores = torch.tensor(new_scores, device=device)
 
-        if not finished:
-            finished = [(s / max_len ** length_penalty, b[1:].tolist()) for s, b in zip(scores.tolist(), beams)]
-        return strip_special(max(finished, key=lambda f: f[0])[1])
+        return [strip_special(max(f, key=lambda x: x[0])[1]) for f in finished]
 
 
 def strip_special(ids):

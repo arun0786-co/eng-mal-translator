@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 
-from data import Tokenizer
+from data import Tokenizer, pad
 from manglish import to_manglish
 from model import Transformer
 
@@ -35,20 +35,20 @@ def load_translator(checkpoint, device):
 
 def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, max_len=200):
     model.eval()
-    out = []
-    if beam > 1:
-        for ids in tok.encode(sentences):
-            src = torch.tensor([ids[:max_len]], device=device)
-            out.append(model.beam_search(src, beam_size=beam, max_len=max_len))
-    else:
-        # Greedy decoding can do a whole batch at once
-        encoded = tok.encode(sentences)
-        for i in range(0, len(encoded), batch_size):
-            chunk = [ids[:max_len] for ids in encoded[i: i + batch_size]]
-            src = torch.zeros(len(chunk), max(map(len, chunk)), dtype=torch.long)
-            for row, ids in enumerate(chunk):
-                src[row, : len(ids)] = torch.tensor(ids)
-            out.extend(model.greedy_decode(src.to(device), max_len=max_len))
+    encoded = [ids[:max_len] for ids in tok.encode(sentences)]
+    # Batch sentences of similar length together so there is little padding,
+    # then put the translations back in the original order
+    order = sorted(range(len(encoded)), key=lambda i: len(encoded[i]))
+    out = [None] * len(encoded)
+    for start in range(0, len(order), batch_size):
+        idx = order[start: start + batch_size]
+        src = pad([encoded[i] for i in idx]).to(device)
+        if beam > 1:
+            hyps = model.beam_search(src, beam_size=beam, max_len=max_len)
+        else:
+            hyps = model.greedy_decode(src, max_len=max_len)
+        for i, h in zip(idx, hyps):
+            out[i] = h
     return tok.decode(out)
 
 
