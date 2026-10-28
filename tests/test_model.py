@@ -73,6 +73,35 @@ def test_greedy_decode_batch_handles_different_lengths():
     assert all(SOS_ID not in row and EOS_ID not in row and PAD_ID not in row for row in out)
 
 
+def test_cached_decode_step_matches_full_decode():
+    model = tiny_model(vocab_size=20).eval()
+    src = torch.tensor([[1, 4, 5, 6, 2], [1, 7, 2, 0, 0]])
+    tgt = torch.tensor([[1, 9, 12, 15, 3], [1, 11, 10, 8, 17]])
+    memory, src_mask = model.encode(src)
+    full = model.decode(tgt, memory, src_mask)
+    cache = model.new_cache()
+    for t in range(tgt.size(1)):
+        step = model.decode_step(tgt[:, t: t + 1], memory, src_mask, cache, t)
+        assert torch.allclose(step, full[:, t], atol=1e-5)
+
+
+def test_greedy_decode_matches_full_recompute():
+    # Reference: the slow version that re-runs the decoder over the whole prefix
+    torch.manual_seed(1)
+    model = Transformer(30, d_model=32, n_heads=4, n_layers=2, d_ff=64, dropout=0.0).eval()
+    src = torch.randint(4, 30, (3, 7))
+    src[2, 4:] = PAD_ID
+    memory, src_mask = model.encode(src)
+    out = torch.full((3, 1), SOS_ID)
+    done = torch.zeros(3, dtype=torch.bool)
+    for _ in range(12):
+        next_id = model.decode(out, memory, src_mask)[:, -1].argmax(-1).masked_fill(done, PAD_ID)
+        out = torch.cat([out, next_id[:, None]], dim=1)
+        done |= next_id == EOS_ID
+    expected = [strip_special(row) for row in out[:, 1:].tolist()]
+    assert model.greedy_decode(src, max_len=12) == expected
+
+
 def test_strip_special():
     assert strip_special([7, 8, EOS_ID, 5, PAD_ID]) == [7, 8]
     assert strip_special([7, PAD_ID]) == [7]

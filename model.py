@@ -24,9 +24,10 @@ class PositionalEncoding(nn.Module):
         # A buffer moves with .to(device) and is saved in checkpoints, but is not trained.
         self.register_buffer("pe", pe, persistent=False)
 
-    def forward(self, x):
-        # x: (batch, seq_len, d_model)
-        return x + self.pe[: x.size(1)]
+    def forward(self, x, offset=0):
+        # x: (batch, seq_len, d_model). offset is the position of the first
+        # token, used when decoding feeds in one new token at a time.
+        return x + self.pe[offset: offset + x.size(1)]
 
 
 class MultiHeadAttention(nn.Module):
@@ -46,10 +47,22 @@ class MultiHeadAttention(nn.Module):
         b, s, _ = x.shape
         return x.view(b, s, self.n_heads, self.d_head).transpose(1, 2)
 
-    def forward(self, query, key, value, mask=None):
+    def forward(self, query, key, value, mask=None, cache=None, static=False):
+        # cache (only while decoding) is a dict that keeps the keys and values
+        # of earlier steps, so each new token is projected once instead of
+        # re-running the whole sentence. static=True means key/value never
+        # change (cross-attention to the encoder output): project them once.
         q = self.split_heads(self.q_proj(query))
-        k = self.split_heads(self.k_proj(key))
-        v = self.split_heads(self.v_proj(value))
+        if cache is not None and static and "k" in cache:
+            k, v = cache["k"], cache["v"]
+        else:
+            k = self.split_heads(self.k_proj(key))
+            v = self.split_heads(self.v_proj(value))
+            if cache is not None:
+                if not static and "k" in cache:
+                    k = torch.cat([cache["k"], k], dim=2)
+                    v = torch.cat([cache["v"], v], dim=2)
+                cache["k"], cache["v"] = k, v
 
         # Scaled dot-product attention: how much each query word looks at each key word
         scores = q @ k.transpose(-2, -1) / math.sqrt(self.d_head)
@@ -108,13 +121,16 @@ class DecoderLayer(nn.Module):
         self.norm3 = nn.LayerNorm(d_model)
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, x, memory, src_mask, tgt_mask):
+    def forward(self, x, memory, src_mask, tgt_mask, cache=None):
+        self_cache = cross_cache = None
+        if cache is not None:
+            self_cache, cross_cache = cache["self"], cache["cross"]
         # 1. Look at the Malayalam words written so far (never the future ones)
         h = self.norm1(x)
-        x = x + self.dropout(self.self_attn(h, h, h, tgt_mask))
+        x = x + self.dropout(self.self_attn(h, h, h, tgt_mask, cache=self_cache))
         # 2. Look at the encoded English sentence
         h = self.norm2(x)
-        x = x + self.dropout(self.cross_attn(h, memory, memory, src_mask))
+        x = x + self.dropout(self.cross_attn(h, memory, memory, src_mask, cache=cross_cache, static=True))
         x = x + self.dropout(self.ff(self.norm3(x)))
         return x
 
@@ -156,8 +172,8 @@ class Transformer(nn.Module):
         with torch.no_grad():
             self.embedding.weight[PAD_ID].zero_()
 
-    def embed(self, ids):
-        return self.dropout(self.pos(self.embedding(ids) * math.sqrt(self.d_model)))
+    def embed(self, ids, offset=0):
+        return self.dropout(self.pos(self.embedding(ids) * math.sqrt(self.d_model), offset))
 
     def encode(self, src):
         src_mask = make_src_mask(src)
@@ -180,6 +196,18 @@ class Transformer(nn.Module):
         memory, src_mask = self.encode(src)
         return self.decode(tgt, memory, src_mask)
 
+    def new_cache(self):
+        return [{"self": {}, "cross": {}} for _ in self.decoder_layers]
+
+    def decode_step(self, last_ids, memory, src_mask, cache, step):
+        # Same result as decode(...)[:, -1], but only the newest token
+        # (batch, 1) goes in; earlier tokens come from the cache. No causal
+        # mask is needed because the cache only holds past tokens.
+        x = self.embed(last_ids, offset=step)
+        for layer, layer_cache in zip(self.decoder_layers, cache):
+            x = layer(x, memory, src_mask, None, layer_cache)
+        return self.out_proj(self.decoder_norm(x))[:, -1]
+
     @torch.no_grad()
     def greedy_decode(self, src, max_len=128):
         # Translate a batch by repeatedly picking the most likely next word.
@@ -187,18 +215,20 @@ class Transformer(nn.Module):
         max_len = min(max_len, 2 * src.size(1) + 10)
         memory, src_mask = self.encode(src)
         b = src.size(0)
-        out = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
+        cache = self.new_cache()
+        last = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
         done = torch.zeros(b, dtype=torch.bool, device=src.device)
-        for _ in range(max_len):
-            logits = self.decode(out, memory, src_mask)[:, -1]
-            next_id = logits.argmax(-1)
+        out = []
+        for step in range(max_len):
+            next_id = self.decode_step(last, memory, src_mask, cache, step).argmax(-1)
             # Sentences that already finished just get padding
             next_id = next_id.masked_fill(done, PAD_ID)
-            out = torch.cat([out, next_id[:, None]], dim=1)
+            out.append(next_id)
             done |= next_id == EOS_ID
             if done.all():
                 break
-        return [strip_special(row) for row in out[:, 1:].tolist()]
+            last = next_id[:, None]
+        return [strip_special(row) for row in torch.stack(out, dim=1).tolist()]
 
     @torch.no_grad()
     def beam_search(self, src, beam_size=4, max_len=128, length_penalty=1.0):
