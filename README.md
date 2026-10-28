@@ -116,9 +116,22 @@ but less casual.
   | 4000 | 4.75 | 18.4 |
   | 6000 | 4.08 | 24.5 |
 
-  Translations at step 6000 get the start of a sentence right and then drift.
+  Test scores of the step-6000 checkpoint (`python evaluate.py`):
+
+  | test set | beam 4 BLEU | beam 4 chrF | greedy chrF |
+  |---|---|---|---|
+  | FLORES-200 devtest (1012) | 1.50 | 23.80 | 23.77 |
+  | Tatoeba (802) | 10.11 | 40.89 | 38.59 |
+
+  Short everyday sentences already come out right, for example "Where is the
+  railway station?" -> റെയിൽവേ സ്റ്റേഷൻ എവിടെയാണ്? (reyilve steshan
+  evideyaanu?). Long news sentences start well and then drift.
   Resume with `python train.py --resume --epochs 12 --warmup 4000 --eval-every 2000`.
 - On Apple MPS, PyTorch's allocator cached up to 15 GB of freed memory while
   the model needed under 1 GB, which made the Mac swap. `train.py` now clears
   that cache every 50 steps (about 5 GB, ~10% slower steps).
+- Decoding caches each decoder layer's keys and values, and beam search runs
+  on whole batches. On 40 FLORES sentences this made greedy 3.2x faster and
+  beam 4 5.3x faster with identical output; a full `evaluate.py` run takes
+  about 20 s on the M4 Pro.
 - `--amp` has not been run (no CUDA GPU used yet).
