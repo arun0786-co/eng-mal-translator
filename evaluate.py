@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--checkpoint", default="checkpoints/best.pt")
     parser.add_argument("--beam", type=int, default=4)
+    parser.add_argument("--length-penalty", type=float, default=1.6, help="above 1 favours longer translations")
     parser.add_argument("--sets", nargs="+", choices=SETS, default=["flores_test", "tatoeba"])
     parser.add_argument("--limit", type=int, default=None, help="only score the first N sentences of each set")
     parser.add_argument("--save", action="store_true", help="write translations next to the checkpoint")
@@ -41,7 +42,7 @@ def main():
         src = read_lines(RAW / f"{name}.en")[: args.limit]
         refs = [normalize(r) for r in read_lines(RAW / f"{name}.ml")[: args.limit]]
         t0 = time.time()
-        hyps = translate_sentences(model, tok, src, device, beam=args.beam)
+        hyps = translate_sentences(model, tok, src, device, beam=args.beam, length_penalty=args.length_penalty)
         bleu = sacrebleu.corpus_bleu(hyps, [refs])
         chrf = sacrebleu.corpus_chrf(hyps, [refs])
         print(f"{SETS[name]}: {len(src)} sentences, BLEU {bleu.score:.2f}, chrF {chrf.score:.2f} "

@@ -1,5 +1,6 @@
 import math
 
+import pytest
 import torch
 
 from model import EOS_ID, PAD_ID, SOS_ID, PositionalEncoding, Transformer, make_tgt_mask, strip_special
@@ -152,7 +153,8 @@ def reference_beam_search(model, src, beam_size, max_len=128, length_penalty=1.0
     return strip_special(max(finished, key=lambda f: f[0])[1])
 
 
-def test_batched_beam_search_matches_reference():
+@pytest.mark.parametrize("length_penalty", [1.0, 1.6])
+def test_batched_beam_search_matches_reference(length_penalty):
     # Small vocab with a boosted <EOS> so some beams end early and others run
     # to the length limit, covering both ways a sentence can finish
     for seed in range(5):
@@ -164,8 +166,9 @@ def test_batched_beam_search_matches_reference():
         batch = torch.zeros(len(sentences), 7, dtype=torch.long)
         for row, ids in enumerate(sentences):
             batch[row, : len(ids)] = torch.tensor(ids)
-        expected = [reference_beam_search(model, torch.tensor([ids]), beam_size=3) for ids in sentences]
-        assert model.beam_search(batch, beam_size=3) == expected
+        expected = [reference_beam_search(model, torch.tensor([ids]), beam_size=3, length_penalty=length_penalty)
+                    for ids in sentences]
+        assert model.beam_search(batch, beam_size=3, length_penalty=length_penalty) == expected
 
 
 def test_strip_special():

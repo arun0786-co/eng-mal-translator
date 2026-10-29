@@ -43,7 +43,7 @@ def load_translator(checkpoint, device):
     return model, tok
 
 
-def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, max_len=200):
+def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, max_len=200, length_penalty=1.6):
     model.eval()
     encoded = [ids[:max_len] for ids in tok.encode(sentences)]
     # Batch sentences of similar length together so there is little padding,
@@ -54,7 +54,10 @@ def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, ma
         idx = order[start: start + batch_size]
         src = pad([encoded[i] for i in idx]).to(device)
         if beam > 1:
-            hyps = model.beam_search(src, beam_size=beam, max_len=max_len)
+            # A length penalty above 1 favours longer translations. The model's
+            # output runs short: chrF on FLORES dev rose from 37.4 at 1.0 to
+            # 38.8 at 1.6 and stayed flat above that.
+            hyps = model.beam_search(src, beam_size=beam, max_len=max_len, length_penalty=length_penalty)
         else:
             hyps = model.greedy_decode(src, max_len=max_len)
         for i, h in zip(idx, hyps):
