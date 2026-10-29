@@ -67,6 +67,13 @@ sentences rather than a translation, such as "iPhone 7 ... September 2016"
 next to a Malayalam sentence about 2020. It also removes quote marks that only
 one side has (3.7% of those pairs), which otherwise teach the model to open
 plain questions with a stray “.
+
+All text first goes through `normalize` in `data.py`: Unicode NFC, one form
+for each chillu letter, and no zero-width characters. sentencepiece reads a
+zero-width non-joiner as a word break, and 12% of the Malayalam training lines
+have one, so leaving them in teaches the model to split words such as
+ഓസ്ട്രേലിയ (Australia) in two.
+
 The OPUS copy of PMIndia (v1b) has misaligned lines, so `download_data.py`
 takes PMIndia from the original release instead. The OPUS server limits each
 connection to about 50 KB/s, so files over 50 MB are fetched over 16
@@ -102,8 +109,10 @@ the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`) and
 `checkpoints/train.log`. `--resume` continues from `last.pt` at the exact batch
 it stopped on. Averaging the `step*.pt` weights with `average.py` often scores
 a little higher than any single checkpoint; compare them on the dev set, not
-the test sets. A checkpoint folder has its own copy of `spm.model`, so it can
-be copied elsewhere and used directly. Multi-GPU training is not implemented.
+the test sets. The same goes for the beam search length penalty (1.6 by
+default, `--length-penalty`), which was tuned on dev for the model below. A
+checkpoint folder has its own copy of `spm.model`, so it can be copied
+elsewhere and used directly. Multi-GPU training is not implemented.
 
 chrF is the main number to watch. Malayalam packs several English words into
 one, so word-level BLEU stays low even for reasonable translations.
@@ -115,41 +124,70 @@ one, so word-level BLEU stays low even for reasonable translations.
 ണ്ട -> nd, ങ്ങ -> ng). Manglish has no standard spelling, so it follows the
 casual style: എന്റെ -> ente, ഉണ്ട് -> undu, ഞങ്ങൾ -> njangal. A few rules
 depend on the neighbouring letters: ട after a vowel is d (നിങ്ങളുടെ ->
-ningalude, but ഇഷ്ടം -> ishtam), and a consonant followed by ്വ is written
-with w (സ്വന്തം -> swantham). Long vowels are doubled (മലയാളം -> malayaalam),
+ningalude, but ഇഷ്ടം -> ishtam), a consonant followed by ്വ is written
+with w (സ്വന്തം -> swantham), and a single സ at the end of a word is s,
+because those words are nearly all English (ബസ് -> bas, പോലീസ് -> polees,
+but മനസ്സ് -> manassu). Long vowels are doubled (മലയാളം -> malayaalam),
 which is clearer than the common "malayalam" but less casual.
 
 ```
-$ python translate.py --both
+$ python translate.py --both --checkpoint checkpoints/averaged.pt
 > I like tea.
-ചായ ഇഷ്ടമാണ്.
-chaaya ishtamaanu.
+എനിക്ക് ചായ ഇഷ്ടമാണ്.
+enikku chaaya ishtamaanu.
 ```
 
 ## Status
 
-- All code is written and `pytest` passes (45 tests).
-- First real run: the default small model (11.5M parameters) on 1M Samanantar
-  pairs on an M4 Pro Mac. It was paused at about step 7000 of a planned 12
-  epochs. Dev results on the first 400 FLORES dev sentences:
+- All code is written and `pytest` passes (59 tests).
+- Trained model: the default small model (11.5M parameters) on 1M Samanantar
+  pairs for 12 epochs (26,940 steps) on an M4 Pro Mac, about 0.29 s per step.
+  Dev results during training (first 400 FLORES dev sentences, greedy):
 
   | step | dev loss | chrF |
   |---|---|---|
   | 2000 | 5.88 | 7.9 |
-  | 4000 | 4.75 | 18.4 |
   | 6000 | 4.08 | 24.5 |
+  | 10000 | 3.35 | 29.1 |
+  | 14000 | 3.06 | 33.1 |
+  | 18000 | 2.90 | 33.9 |
+  | 22000 | 2.81 | 36.2 |
+  | 26940 | 2.73 | 35.3 |
 
-  Test scores of the step-6000 checkpoint (`python evaluate.py`):
+  On all 997 dev sentences with beam 4, the average of the last five
+  snapshots (steps 20000 to 26940) scored chrF 38.78 and the best single
+  checkpoint (step 22000) 38.25, so the scores below are for
+  `checkpoints/averaged.pt`. With a length penalty of 1.0 the translations
+  were 27% shorter than the references; 1.6 raised dev chrF from 37.41 to
+  38.78 (paired bootstrap p = 0.001), and higher values added almost nothing.
 
-  | test set | beam 4 BLEU | beam 4 chrF | greedy chrF |
-  |---|---|---|---|
-  | FLORES-200 devtest (1012) | 1.50 | 23.80 | 23.77 |
-  | Tatoeba (802) | 10.11 | 40.89 | 38.59 |
+  Test scores, BLEU / chrF (`python evaluate.py --checkpoint checkpoints/averaged.pt`):
 
-  Short everyday sentences already come out right, for example "Where is the
-  railway station?" -> റെയിൽവേ സ്റ്റേഷൻ എവിടെയാണ്? (reyilve steshan
-  evideyaanu?). Long news sentences start well and then drift.
-  Resume with `python train.py --resume --epochs 12 --warmup 4000 --eval-every 2000`.
+  | checkpoint | FLORES-200 devtest (1012) | Tatoeba (802) |
+  |---|---|---|
+  | step 6000, beam 4 | 1.68 / 25.33 | 9.90 / 41.40 |
+  | averaged, beam 4 | 5.88 / 38.78 | 13.58 / 48.44 |
+  | averaged, greedy | 4.51 / 36.04 | 12.24 / 46.04 |
+
+  Short everyday sentences mostly come out right; one of ten tried was wrong:
+
+  | English | Malayalam | Manglish |
+  |---|---|---|
+  | I like tea. | എനിക്ക് ചായ ഇഷ്ടമാണ്. | enikku chaaya ishtamaanu. |
+  | We will meet tomorrow at the bus stand. | നാളെ ഞങ്ങൾ ബസ് സ്റ്റാൻഡിൽ കാണും. | naale njangal bas staandil kaanum. |
+  | The police arrested two people in Kochi on Monday. | തിങ്കളാഴ്ച കൊച്ചിയിൽ രണ്ട് പേരെ പൊലീസ് അറസ്റ്റ് ചെയ്തു. | thinkalaazhcha kochiyil randu pere polees arastu cheythu. |
+  | How much does this cost? | ഈ ചെലവ് എത്രയാണ്? ("how much is this expense?") | ee chelavu ethrayaanu? |
+
+- Known problems of this model:
+  - Long sentences lose content. On FLORES dev the median length of a
+    translation relative to its reference is 0.85 for sentences under 15
+    words and 0.73 for 35 words or more.
+  - 32 of 997 dev translations repeat a phrase (3 of the references do), for
+    example "റോമൻ കത്തോലിക്കാ സഭയും റോമൻ കത്തോലിക്കാ സഭയും".
+  - It writes some words as two (ഓസ് ട്രേലിയൻ, സ് കൂൾ) because its training
+    data still had zero-width non-joiners. That data was also prepared before
+    the quote and number rules. Preparing it again takes about 3 minutes for
+    1M pairs; the model then needs retraining.
 - On Apple MPS, PyTorch's allocator cached up to 15 GB of freed memory while
   the model needed under 1 GB, which made the Mac swap. `train.py` now clears
   that cache every 50 steps (about 5 GB, ~10% slower steps).
