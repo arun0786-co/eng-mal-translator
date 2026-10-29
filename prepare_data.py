@@ -18,6 +18,7 @@ OUT = Path("data/processed")
 
 MALAYALAM = re.compile(r"[ഀ-ൿ]")
 LATIN = re.compile(r"[A-Za-z]")
+DOUBLE_QUOTES = re.compile(r'["“”«»]')
 
 
 def keep_pair(en, ml, max_words):
@@ -35,6 +36,17 @@ def keep_pair(en, ml, max_words):
     # Wildly different lengths usually mean a bad alignment
     ratio = len(ml) / len(en)
     return 0.4 <= ratio <= 3.0
+
+
+def match_quotes(en, ml):
+    # Lines of dialogue from novels often have quote marks on the Malayalam
+    # side only (Where are we? / “എവിടെയാ ഉള്ളെ ?). A model trained on them
+    # starts plain questions with a stray “, so drop quotes only one side has.
+    if DOUBLE_QUOTES.search(en) and not DOUBLE_QUOTES.search(ml):
+        en = " ".join(DOUBLE_QUOTES.sub("", en).split())
+    elif DOUBLE_QUOTES.search(ml) and not DOUBLE_QUOTES.search(en):
+        ml = " ".join(DOUBLE_QUOTES.sub("", ml).split())
+    return en, ml
 
 
 def load_corpus(name):
@@ -69,10 +81,13 @@ def main():
             en, ml = normalize(en), normalize(ml)
             if not keep_pair(en, ml, args.max_words):
                 stats["filtered"] += 1
-            elif (en, ml) in seen:
-                stats["duplicate"] += 1
-            elif en.lower() in held_out or ml in held_out:
+                continue
+            if en.lower() in held_out or ml in held_out:
                 stats["held_out"] += 1
+                continue
+            en, ml = match_quotes(en, ml)
+            if (en, ml) in seen:
+                stats["duplicate"] += 1
             else:
                 seen.add((en, ml))
                 pairs.append((en, ml))

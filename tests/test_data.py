@@ -5,7 +5,7 @@ import torch
 
 from data import PairDataset, collate, make_batches, normalize, pad
 from model import EOS_ID, PAD_ID, SOS_ID
-from prepare_data import keep_pair
+from prepare_data import keep_pair, match_quotes
 
 SPM = Path("data/processed/spm.model")
 
@@ -27,6 +27,16 @@ def test_keep_pair_filters():
     assert not keep_pair("സൂര്യൻ", "സൂര്യൻ", 60)  # wrong script on the English side
     assert not keep_pair("Hi", "സൂര്യൻ ഉദിക്കുന്നു ഉദിക്കുന്നു ഉദിക്കുന്നു", 60)  # length mismatch
     assert not keep_pair("", "സൂര്യൻ", 60)
+
+
+def test_match_quotes_drops_one_sided_quotes():
+    assert match_quotes("Where are we?", "“എവിടെയാ ഉള്ളെ ?") == ("Where are we?", "എവിടെയാ ഉള്ളെ ?")
+    assert match_quotes('He said "no" again.', "അവൻ വീണ്ടും ഇല്ല എന്ന് പറഞ്ഞു.") == (
+        "He said no again.", "അവൻ വീണ്ടും ഇല്ല എന്ന് പറഞ്ഞു.")
+    # Quotes on both sides stay, and so do apostrophes
+    both = ('"Yes," she said.', "“അതെ,” അവൾ പറഞ്ഞു.")
+    assert match_quotes(*both) == both
+    assert match_quotes("Don't go.", "പോകരുത്.") == ("Don't go.", "പോകരുത്.")
 
 
 @pytest.fixture
