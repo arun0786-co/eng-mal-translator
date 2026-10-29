@@ -21,7 +21,8 @@ class PositionalEncoding(nn.Module):
         div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
         pe[:, 0::2] = torch.sin(position * div_term)
         pe[:, 1::2] = torch.cos(position * div_term)
-        # A buffer moves with .to(device) and is saved in checkpoints, but is not trained.
+        # A buffer moves with .to(device) but is not trained. persistent=False
+        # keeps it out of checkpoints, since it is rebuilt here anyway.
         self.register_buffer("pe", pe, persistent=False)
 
     def forward(self, x, offset=0):
