@@ -59,7 +59,13 @@ pytest
 | FLORES-200 dev / devtest | 997 / 1012 | dev set during training / final test |
 | Tatoeba | 802 | second test set of short everyday sentences |
 
-Test sentences are removed from the training data in `prepare_data.py`.
+`prepare_data.py` removes test sentences from the training data and drops
+pairs that are probably not translations: the wrong script on either side,
+very different lengths, or different numbers on the two sides (Samanantar is
+partly mined from news, and about 1% of its pairs are two related sentences,
+such as "iPhone 7 ... September 2016" next to a Malayalam sentence about
+2020). It also removes quote marks that only one side has, which otherwise
+teach the model to open plain questions with a stray “.
 The OPUS copy of PMIndia (v1b) has misaligned lines, so `download_data.py`
 takes PMIndia from the original release instead. The OPUS server limits each
 connection to about 50 KB/s, so files over 50 MB are fetched over 16
