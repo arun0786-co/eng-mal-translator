@@ -5,6 +5,7 @@
     python translate.py --both "The sun rises in the east."       # both, one line each
     python translate.py --beam 1 "Greedy decoding is faster."
     echo "Good morning." | python translate.py      # one sentence per line on stdin
+    python translate.py --both                      # type sentences one at a time
 """
 import argparse
 import sys
@@ -73,6 +74,18 @@ def main():
 
     if args.text:
         sentences = [" ".join(args.text)]
+    elif sys.stdin.isatty():
+        # Nothing piped in: translate each line as it is typed
+        import readline  # gives input() arrow keys and history
+        print("Type an English sentence and press Enter. Ctrl-D quits.")
+        while True:
+            try:
+                line = input("> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return
+            if line:
+                show(translate_sentences(model, tok, [line], device, beam=args.beam)[0])
     else:
         sentences = [line.strip() for line in sys.stdin if line.strip()]
     for translation in translate_sentences(model, tok, sentences, device, beam=args.beam):
