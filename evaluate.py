@@ -46,7 +46,8 @@ def main():
         print(f"{SETS[name]}: {len(src)} sentences, BLEU {bleu.score:.2f}, chrF {chrf.score:.2f} "
               f"(beam {args.beam}, {time.time() - t0:.0f}s)")
         if args.save:
-            out = Path(args.checkpoint).with_name(f"{name}.beam{args.beam}.hyp.ml")
+            ckpt = Path(args.checkpoint)
+            out = ckpt.with_name(f"{ckpt.stem}.{name}.beam{args.beam}.hyp.ml")
             out.write_text("".join(h + "\n" for h in hyps), encoding="utf-8")
 
 
