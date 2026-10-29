@@ -16,6 +16,13 @@ from manglish import to_manglish
     ("നിങ്ങളുടെ പേര് എന്താണ്?", "ningalude peru enthaanu?"),
     ("റെയിൽവേ സ്റ്റേഷൻ എവിടെയാണ്?", "reyilve steshan evideyaanu?"),
     ("ടീച്ചർ", "teechar"),
+    # ട is d only after a vowel, not after another consonant
+    ("ഇഷ്ടം", "ishtam"),
+    ("ഡോക്ടർ", "doktar"),
+    ("കടൽ", "kadal"),
+    # ന്റ written with the chillu, and the old ു് spelling of a final u
+    ("എൻ്റെ", "ente"),
+    ("അതു്", "athu"),
 ])
 def test_to_manglish(malayalam, manglish):
     assert to_manglish(malayalam) == manglish

@@ -48,8 +48,9 @@ CONSONANT_RE = re.compile("|".join(sorted(list(CLUSTERS) + list(CONSONANTS), key
 
 
 def to_manglish(text):
-    # normalize first so old-style chillus (ള + virama + ZWJ) become single letters
-    text = normalize(text).replace("\u200c", "").replace("\u200d", "")
+    # normalize first so old-style chillus (ള + virama + ZWJ) become single letters.
+    # ന്റ is sometimes written with the chillu (ൻ്റ); use one spelling.
+    text = normalize(text).replace("\u200c", "").replace("\u200d", "").replace("ൻ്റ", "ന്റ")
     out, i = [], 0
     while i < len(text):
         m = CONSONANT_RE.match(text, i)
@@ -57,14 +58,15 @@ def to_manglish(text):
             ch = text[i]
             if ch == "ം" and text[i + 1: i + 2] in ("ക", "ഗ"):
                 out.append("n")  # ഇംഗ്ലീഷ് -> ingleeshu
-            else:
+            elif ch != VIRAMA:  # a virama after a vowel is silent: അതു് -> athu
                 out.append(VOWELS.get(ch) or SIGNS.get(ch) or ch)
             i += 1
             continue
 
         cons = m.group()
-        if cons == "ട" and i > 0 and "\u0d00" <= text[i - 1] <= "\u0d7f":
-            out.append("d")  # inside a word ട sounds like d: നിങ്ങളുടെ -> ningalude
+        prev = text[i - 1] if i > 0 else ""
+        if cons == "ട" and (prev in VOWELS or prev in VOWEL_SIGNS or prev in CONSONANTS):
+            out.append("d")  # after a vowel ട sounds like d: നിങ്ങളുടെ -> ningalude, but ഇഷ്ടം -> ishtam
         else:
             out.append(CLUSTERS.get(cons) or CONSONANTS[cons])
         i = m.end()
