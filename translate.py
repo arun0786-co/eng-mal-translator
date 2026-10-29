@@ -2,6 +2,7 @@
 
     python translate.py "The sun rises in the east."
     python translate.py --manglish "The sun rises in the east."   # Malayalam in English letters
+    python translate.py --both "The sun rises in the east."       # both, one line each
     python translate.py --beam 1 "Greedy decoding is faster."
     echo "Good morning." | python translate.py      # one sentence per line on stdin
 """
@@ -58,17 +59,24 @@ def main():
     parser.add_argument("--checkpoint", default="checkpoints/best.pt")
     parser.add_argument("--beam", type=int, default=4, help="beam size, 1 = greedy")
     parser.add_argument("--manglish", action="store_true", help="print Manglish instead of Malayalam script")
+    parser.add_argument("--both", action="store_true", help="print the Malayalam and the Manglish")
     args = parser.parse_args()
 
     device = get_device()
     model, tok = load_translator(args.checkpoint, device)
+
+    def show(translation):
+        if args.both or not args.manglish:
+            print(translation)
+        if args.both or args.manglish:
+            print(to_manglish(translation))
 
     if args.text:
         sentences = [" ".join(args.text)]
     else:
         sentences = [line.strip() for line in sys.stdin if line.strip()]
     for translation in translate_sentences(model, tok, sentences, device, beam=args.beam):
-        print(to_manglish(translation) if args.manglish else translation)
+        show(translation)
 
 
 if __name__ == "__main__":
