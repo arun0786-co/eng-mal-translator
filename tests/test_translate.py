@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from model import EOS_ID, SOS_ID, Transformer
-from translate import translate_sentences
+from translate import split_sentences, translate_sentences
 
 
 class WordTokenizer:
@@ -33,3 +33,14 @@ def test_translations_keep_the_input_order(beam):
     one_by_one = [translate_sentences(model, tok, [s], cpu, beam=beam)[0] for s in sentences]
     assert len(set(one_by_one)) > 2
     assert translate_sentences(model, tok, sentences, cpu, beam=beam, batch_size=2) == one_by_one
+
+
+@pytest.mark.parametrize("text, sentences", [
+    ("Hi. How are you? I am fine.", ["Hi.", "How are you?", "I am fine."]),
+    ("It costs 3.5 lakh. That is a lot!", ["It costs 3.5 lakh.", "That is a lot!"]),
+    ('"Come here," he said. "Now!"', ['"Come here," he said.', '"Now!"']),
+    ("Dr. Rao met A. P. J. Abdul Kalam at a U.S. Army camp.", ["Dr. Rao met A. P. J. Abdul Kalam at a U.S. Army camp."]),
+    ("Wait... what?", ["Wait... what?"]),
+])
+def test_split_sentences(text, sentences):
+    assert split_sentences(text) == sentences

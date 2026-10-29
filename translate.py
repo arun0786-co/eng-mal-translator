@@ -4,10 +4,11 @@
     python translate.py --manglish "The sun rises in the east."   # Malayalam in English letters
     python translate.py --both "The sun rises in the east."       # both, one line each
     python translate.py --beam 1 "Greedy decoding is faster."
-    echo "Good morning." | python translate.py      # one sentence per line on stdin
+    echo "Good morning." | python translate.py      # each line of stdin
     python translate.py --both                      # type sentences one at a time
 """
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -16,6 +17,13 @@ import torch
 from data import Tokenizer, pad
 from manglish import to_manglish
 from model import Transformer
+
+# A sentence ends at . ! or ? followed by a space and a capital letter, digit
+# or opening quote, unless the word before is a title, an initial (A. P. J.)
+# or an abbreviation with dots (U.S.)
+SENTENCE_END = re.compile(r"""(?<=[.!?])\s+(?=["“‘'(]?[A-Z0-9])""")
+TITLES = {"Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Sri.", "Smt.", "Jr.", "Sr.", "No.", "vs.", "etc."}
+INITIALS = re.compile(r"(?:[A-Za-z]\.)+")
 
 
 def get_device():
@@ -54,6 +62,29 @@ def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, ma
     return tok.decode(out)
 
 
+def split_sentences(text):
+    out = []
+    for piece in SENTENCE_END.split(text):
+        last = out[-1].split()[-1] if out else ""
+        if last in TITLES or INITIALS.fullmatch(last):
+            out[-1] += " " + piece
+        else:
+            out.append(piece)
+    return out
+
+
+def translate_text(model, tok, lines, device, beam=4):
+    # The model learned from single sentences and tends to drop the end of a
+    # line that has several, so translate each sentence and join them back up
+    pieces = [split_sentences(line) for line in lines]
+    flat = translate_sentences(model, tok, [s for p in pieces for s in p], device, beam=beam)
+    out, i = [], 0
+    for p in pieces:
+        out.append(" ".join(flat[i: i + len(p)]))
+        i += len(p)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("text", nargs="*", help="English sentence to translate; reads stdin if empty")
@@ -85,10 +116,10 @@ def main():
                 print()
                 return
             if line:
-                show(translate_sentences(model, tok, [line], device, beam=args.beam)[0])
+                show(translate_text(model, tok, [line], device, beam=args.beam)[0])
     else:
         sentences = [line.strip() for line in sys.stdin if line.strip()]
-    for translation in translate_sentences(model, tok, sentences, device, beam=args.beam):
+    for translation in translate_text(model, tok, sentences, device, beam=args.beam):
         show(translation)
 
 

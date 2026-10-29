@@ -30,7 +30,7 @@ The full translator builds on them:
 | `download_data.py` | downloads training corpora and the FLORES-200 and Tatoeba test sets |
 | `prepare_data.py` | cleans pairs, removes test-set overlap, trains the tokenizer, encodes everything |
 | `train.py` | training loop with warmup, label smoothing, dev evaluation and checkpoints |
-| `translate.py` | command-line translation, `--manglish` or `--both` for romanized output; interactive when nothing is piped in |
+| `translate.py` | command-line translation, `--manglish` or `--both` for romanized output; interactive when nothing is piped in; splits lines into sentences first |
 | `evaluate.py` | BLEU and chrF on FLORES-200 devtest and Tatoeba, or the dev set with `--sets flores_dev` |
 | `average.py` | averages the weights of the last few checkpoints of a run |
 | `manglish.py` | rule-based Malayalam script to Manglish conversion |
