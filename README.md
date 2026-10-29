@@ -7,6 +7,7 @@ It can also print its output as Manglish (Malayalam in English letters).
 ```
 python translate.py "The sun rises."              # Malayalam script
 python translate.py --manglish "The sun rises."   # Manglish
+python translate.py --both                        # type sentences, get both back
 ```
 
 ## Files
@@ -29,8 +30,9 @@ The full translator builds on them:
 | `download_data.py` | downloads training corpora and the FLORES-200 and Tatoeba test sets |
 | `prepare_data.py` | cleans pairs, removes test-set overlap, trains the tokenizer, encodes everything |
 | `train.py` | training loop with warmup, label smoothing, dev evaluation and checkpoints |
-| `translate.py` | command-line translation, `--manglish` for romanized output |
-| `evaluate.py` | BLEU and chrF on FLORES-200 devtest and Tatoeba |
+| `translate.py` | command-line translation, `--manglish` or `--both` for romanized output; interactive when nothing is piped in |
+| `evaluate.py` | BLEU and chrF on FLORES-200 devtest and Tatoeba, or the dev set with `--sets flores_dev` |
+| `average.py` | averages the weights of the last few checkpoints of a run |
 | `manglish.py` | rule-based Malayalam script to Manglish conversion |
 
 Word-level vocabularies like the one in `vocab.py` fall apart for Malayalam:
@@ -80,16 +82,21 @@ python download_data.py --corpora samanantar
 python prepare_data.py --corpora samanantar --max-pairs 2000000 --vocab-size 16000
 python train.py --d-model 512 --n-heads 8 --n-layers 6 --d-ff 2048 \
     --max-tokens 25000 --lr 5e-4 --warmup 4000 --epochs 10 --amp
-python evaluate.py --save
+python average.py checkpoints/step*.pt --out checkpoints/averaged.pt
+python evaluate.py --sets flores_dev --checkpoint checkpoints/best.pt
+python evaluate.py --sets flores_dev --checkpoint checkpoints/averaged.pt
+python evaluate.py --save            # test sets, with whichever scored higher on dev
 python translate.py --manglish "Where is the railway station?"
 ```
 
 `train.py` keeps `checkpoints/best.pt` (best dev chrF on the first 400 dev
-sentences, set with `--dev-decode`), `checkpoints/last.pt` and
+sentences, set with `--dev-decode`), `checkpoints/last.pt`, the weights from
+the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`) and
 `checkpoints/train.log`. `--resume` continues from `last.pt` at the exact batch
-it stopped on. A
-checkpoint folder has its own copy of `spm.model`, so it can be copied
-elsewhere and used directly. Multi-GPU training is not implemented.
+it stopped on. Averaging the `step*.pt` weights with `average.py` often scores
+a little higher than any single checkpoint; compare them on the dev set, not
+the test sets. A checkpoint folder has its own copy of `spm.model`, so it can
+be copied elsewhere and used directly. Multi-GPU training is not implemented.
 
 chrF is the main number to watch. Malayalam packs several English words into
 one, so word-level BLEU stays low even for reasonable translations.
@@ -99,13 +106,22 @@ one, so word-level BLEU stays low even for reasonable translations.
 `manglish.py` converts the model's Malayalam output with spelling rules
 (consonants, vowel signs, chillu letters, common clusters such as ന്റ -> nt,
 ണ്ട -> nd, ങ്ങ -> ng). Manglish has no standard spelling, so it follows the
-casual style: എന്റെ -> ente, ഉണ്ട് -> undu, ഞങ്ങൾ -> njangal. Long vowels are
-doubled (മലയാളം -> malayaalam), which is clearer than the common "malayalam"
-but less casual.
+casual style: എന്റെ -> ente, ഉണ്ട് -> undu, ഞങ്ങൾ -> njangal. A few rules
+depend on the neighbouring letters: ട after a vowel is d (നിങ്ങളുടെ ->
+ningalude, but ഇഷ്ടം -> ishtam), and a consonant followed by ്വ is written
+with w (സ്വന്തം -> swantham). Long vowels are doubled (മലയാളം -> malayaalam),
+which is clearer than the common "malayalam" but less casual.
+
+```
+$ python translate.py --both
+> I like tea.
+ചായ ഇഷ്ടമാണ്.
+chaaya ishtamaanu.
+```
 
 ## Status
 
-- All code is written and `pytest` passes (22 tests).
+- All code is written and `pytest` passes (45 tests).
 - First real run: the default small model (11.5M parameters) on 1M Samanantar
   pairs on an M4 Pro Mac. It was paused at about step 7000 of a planned 12
   epochs. Dev results on the first 400 FLORES dev sentences:
