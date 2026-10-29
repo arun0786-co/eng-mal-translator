@@ -4,7 +4,8 @@
     python train.py --epochs 10 --d-model 512 --n-heads 8 --n-layers 6 --d-ff 2048
     python train.py --resume              # continue from checkpoints/last.pt
 
-Saves checkpoints/best.pt (best dev chrF), checkpoints/last.pt and a log.
+Saves checkpoints/best.pt (best dev chrF), checkpoints/last.pt, the weights
+from the last few evals (step*.pt, see average.py) and a log.
 """
 import argparse
 import math
@@ -74,6 +75,8 @@ def main():
     parser.add_argument("--label-smoothing", type=float, default=0.1)
     parser.add_argument("--eval-every", type=int, default=1000, help="updates between dev evaluations")
     parser.add_argument("--dev-decode", type=int, default=400, help="dev sentences to translate for chrF at each eval")
+    parser.add_argument("--keep-snapshots", type=int, default=5,
+                        help="keep the weights from the last N evals for average.py (0 = off)")
     parser.add_argument("--amp", action="store_true", help="bf16 mixed precision (CUDA only; no gain on Apple MPS)")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--seed", type=int, default=0)
@@ -122,6 +125,12 @@ def main():
             "step": step, "position": position, "best_chrf": best_chrf, "args": vars(args),
         }, path)
 
+    def save_snapshot():
+        # Weights only, no optimizer state. Zero-padded so names sort by step.
+        torch.save({"config": model.config, "model": model.state_dict(), "step": step}, out / f"step{step:07d}.pt")
+        for old in sorted(out.glob("step*.pt"))[: -args.keep_snapshots]:
+            old.unlink()
+
     def evaluate():
         nonlocal best_chrf, last_eval
         last_eval = step
@@ -135,6 +144,8 @@ def main():
         save(out / "last.pt")
         if improved:
             shutil.copy(out / "last.pt", out / "best.pt")
+        if args.keep_snapshots:
+            save_snapshot()
         log(f"  dev step={step} loss={loss:.3f} ppl={math.exp(loss):.1f} bleu={bleu:.2f} chrf={chrf:.2f}"
             f"{' (best)' if improved else ''}")
         log(f"  sample: {dev_en[0][:80]}... -> {hyps[0][:120]}")
