@@ -48,9 +48,10 @@ CONSONANT_RE = re.compile("|".join(sorted(list(CLUSTERS) + list(CONSONANTS), key
 
 
 def to_manglish(text):
-    # normalize first so old-style chillus (ള + virama + ZWJ) become single letters.
-    # ന്റ is sometimes written with the chillu (ൻ്റ); use one spelling.
-    text = normalize(text).replace("\u200c", "").replace("\u200d", "").replace("ൻ്റ", "ന്റ")
+    # normalize first so old-style chillus (ള + virama + ZWJ) become single letters
+    # and zero-width joiners go. ന്റ is sometimes written with the chillu (ൻ്റ);
+    # use one spelling.
+    text = normalize(text).replace("ൻ്റ", "ന്റ")
     out, i = [], 0
     while i < len(text):
         m = CONSONANT_RE.match(text, i)

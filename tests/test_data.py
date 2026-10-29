@@ -15,6 +15,13 @@ def test_normalize_chillu_and_spaces():
     assert normalize(old_style) == "\u0d05\u0d35\u0d7b \u0d35\u0d28\u0d4d\u0d28\u0d41"  # അവൻ വന്നു
 
 
+def test_normalize_drops_zero_width_joiners():
+    # They only change how letters are drawn. sentencepiece reads a non-joiner
+    # as a word break, which split ഓസ്ട്രേലിയ (Australia) in two.
+    assert normalize("\u0d13\u0d38\u0d4d\u200c\u0d1f\u0d4d\u0d30\u0d47\u0d32\u0d3f\u0d2f") == "\u0d13\u0d38\u0d4d\u0d1f\u0d4d\u0d30\u0d47\u0d32\u0d3f\u0d2f"
+    assert normalize("\u0d05\u0d35\u0d7e\u200d") == "\u0d05\u0d35\u0d7e"  # ZWJ after an atomic chillu
+
+
 def test_pad_matches_tokenize_and_pad():
     # Same output as process_sentence in tokenize_and_pad.py, padded to the longest row
     out = pad([[1, 4, 5, 6, 2], [1, 7, 8, 2]])

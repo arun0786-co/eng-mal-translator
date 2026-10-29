@@ -20,13 +20,17 @@ CHILLU = {
     "\u0d15\u0d4d\u200d": "\u0d7f",  # KA + virama + ZWJ -> chillu KA
 }
 CHILLU_RE = re.compile("|".join(CHILLU))
+# Zero-width space, non-joiner and joiner, and the byte order mark
+INVISIBLE = re.compile("[\u200b\u200c\u200d\ufeff]")
 
 
 def normalize(text):
     text = unicodedata.normalize("NFC", text)
     text = CHILLU_RE.sub(lambda m: CHILLU[m.group()], text)
-    # Zero-width spaces and byte order marks carry no meaning
-    text = text.replace("\u200b", "").replace("\ufeff", "")
+    # Zero-width spaces and byte order marks carry no meaning, and zero-width
+    # joiners only change how letters are drawn. Left in, a non-joiner reads
+    # as a word break to sentencepiece and splits words like ഓസ്ട്രേലിയ in two.
+    text = INVISIBLE.sub("", text)
     return " ".join(text.split())
 
 

@@ -6,7 +6,8 @@
 
 chrF is the more useful number for Malayalam: one Malayalam word often packs
 what English says in several, so word-level BLEU stays low even for decent
-translations. References get the same chillu normalization as training data.
+translations. References get the same normalization as the training data
+(chillu letters, zero-width characters).
 """
 import argparse
 import time

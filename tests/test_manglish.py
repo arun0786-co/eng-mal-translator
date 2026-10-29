@@ -34,6 +34,8 @@ from manglish import to_manglish
     ("ബസ് സ്റ്റാൻഡിൽ", "bas staandil"),
     ("പോലീസ്", "polees"),
     ("മനസ്സ്", "manassu"),
+    # a zero-width non-joiner between letters is ignored
+    ("\u0d13\u0d38\u0d4d\u200c\u0d1f\u0d4d\u0d30\u0d47\u0d32\u0d3f\u0d2f", "ostreliya"),
 ])
 def test_to_manglish(malayalam, manglish):
     assert to_manglish(malayalam) == manglish
