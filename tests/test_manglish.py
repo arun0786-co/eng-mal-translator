@@ -23,6 +23,13 @@ from manglish import to_manglish
     # ന്റ written with the chillu, and the old ു് spelling of a final u
     ("എൻ്റെ", "ente"),
     ("അതു്", "athu"),
+    ("പഠിക്കുക", "padikkuka"),
+    ("സ്വന്തം", "swantham"),
+    ("ലക്ഷദ്വീപ്", "lakshadweepu"),
+    ("ഉവ്വ്", "uvvu"),
+    ("അച്ഛൻ", "achan"),
+    ("വിദ്യാർത്ഥി", "vidyaarthi"),
+    ("സംഘം", "sangham"),
 ])
 def test_to_manglish(malayalam, manglish):
     assert to_manglish(malayalam) == manglish

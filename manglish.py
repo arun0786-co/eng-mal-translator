@@ -32,8 +32,8 @@ CONSONANTS = {
 # Consonant clusters that casual Manglish spells differently from letter-by-letter
 CLUSTERS = {
     "ങ്ങ": "ng", "ങ്ക": "nk", "ഞ്ഞ": "nj", "ഞ്ച": "nch", "ണ്ട": "nd", "ന്റ": "nt",
-    "ന്ത": "nth", "ന്ദ": "nd", "മ്പ": "mb", "റ്റ": "tt", "ച്ച": "ch", "ച്ഛ": "chh",
-    "ക്ഷ": "ksh", "ജ്ഞ": "jn", "ത്ത": "tth", "ട്ട": "tt", "സ്റ്റ": "st",
+    "ന്ത": "nth", "ന്ദ": "nd", "മ്പ": "mb", "റ്റ": "tt", "ച്ച": "ch", "ച്ഛ": "ch",
+    "ക്ഷ": "ksh", "ജ്ഞ": "jn", "ത്ത": "tth", "ത്ഥ": "th", "ട്ട": "tt", "സ്റ്റ": "st",
 }
 SIGNS = {
     "ം": "m", "ഃ": "h",
@@ -56,7 +56,7 @@ def to_manglish(text):
         m = CONSONANT_RE.match(text, i)
         if not m:
             ch = text[i]
-            if ch == "ം" and text[i + 1: i + 2] in ("ക", "ഗ"):
+            if ch == "ം" and text[i + 1: i + 2] in ("ക", "ഖ", "ഗ", "ഘ"):
                 out.append("n")  # ഇംഗ്ലീഷ് -> ingleeshu
             elif ch != VIRAMA:  # a virama after a vowel is silent: അതു് -> athu
                 out.append(VOWELS.get(ch) or SIGNS.get(ch) or ch)
@@ -65,8 +65,10 @@ def to_manglish(text):
 
         cons = m.group()
         prev = text[i - 1] if i > 0 else ""
-        if cons == "ട" and (prev in VOWELS or prev in VOWEL_SIGNS or prev in CONSONANTS):
+        if cons in ("ട", "ഠ") and (prev in VOWELS or prev in VOWEL_SIGNS or prev in CONSONANTS):
             out.append("d")  # after a vowel ട sounds like d: നിങ്ങളുടെ -> ningalude, but ഇഷ്ടം -> ishtam
+        elif cons == "വ" and prev == VIRAMA and text[i - 2: i - 1] != "വ":
+            out.append("w")  # സ്വന്തം -> swantham, but ഉവ്വ് -> uvvu
         else:
             out.append(CLUSTERS.get(cons) or CONSONANTS[cons])
         i = m.end()
