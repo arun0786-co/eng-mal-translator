@@ -65,9 +65,10 @@ def to_manglish(text):
 
         cons = m.group()
         prev = text[i - 1] if i > 0 else ""
+        doubled = prev == VIRAMA and text[i - 2: i - 1] == cons
         if cons in ("ട", "ഠ") and (prev in VOWELS or prev in VOWEL_SIGNS or prev in CONSONANTS):
             out.append("d")  # after a vowel ട sounds like d: നിങ്ങളുടെ -> ningalude, but ഇഷ്ടം -> ishtam
-        elif cons == "വ" and prev == VIRAMA and text[i - 2: i - 1] != "വ":
+        elif cons == "വ" and prev == VIRAMA and not doubled:
             out.append("w")  # സ്വന്തം -> swantham, but ഉവ്വ് -> uvvu
         else:
             out.append(CLUSTERS.get(cons) or CONSONANTS[cons])
@@ -81,8 +82,11 @@ def to_manglish(text):
             after = text[i] if i < len(text) else ""
             # A virama before another consonant joins them with no vowel.
             # At the end of a word it is pronounced as a short "u" (എന്ത് -> enthu).
+            # A single സ there mostly ends an English word: ബസ് -> bas, പോലീസ് ->
+            # polees, but മനസ്സ് -> manassu.
             if not CONSONANT_RE.match(text, i) and not ("ഀ" <= after <= "ൿ"):
-                out.append("u")
+                if cons != "സ" or doubled:
+                    out.append("u")
         else:
             out.append("a")  # every consonant carries an "a" unless told otherwise
     return "".join(out)

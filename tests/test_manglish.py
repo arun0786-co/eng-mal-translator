@@ -30,6 +30,10 @@ from manglish import to_manglish
     ("അച്ഛൻ", "achan"),
     ("വിദ്യാർത്ഥി", "vidyaarthi"),
     ("സംഘം", "sangham"),
+    # a final single സ mostly ends English words, a doubled one native words
+    ("ബസ് സ്റ്റാൻഡിൽ", "bas staandil"),
+    ("പോലീസ്", "polees"),
+    ("മനസ്സ്", "manassu"),
 ])
 def test_to_manglish(malayalam, manglish):
     assert to_manglish(malayalam) == manglish
