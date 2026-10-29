@@ -2,6 +2,7 @@
 
     python evaluate.py
     python evaluate.py --checkpoint checkpoints/pmindia/best.pt --beam 1
+    python evaluate.py --sets flores_dev     # compare checkpoints on dev, not test
 
 chrF is the more useful number for Malayalam: one Malayalam word often packs
 what English says in several, so word-level BLEU stays low even for decent
@@ -17,27 +18,32 @@ from data import normalize, read_lines
 from translate import get_device, load_translator, translate_sentences
 
 RAW = Path("data/raw")
-TEST_SETS = {"flores_test": "FLORES-200 devtest (news/wiki)", "tatoeba": "Tatoeba (everyday sentences)"}
+SETS = {
+    "flores_dev": "FLORES-200 dev",
+    "flores_test": "FLORES-200 devtest (news/wiki)",
+    "tatoeba": "Tatoeba (everyday sentences)",
+}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--checkpoint", default="checkpoints/best.pt")
     parser.add_argument("--beam", type=int, default=4)
+    parser.add_argument("--sets", nargs="+", choices=SETS, default=["flores_test", "tatoeba"])
     parser.add_argument("--limit", type=int, default=None, help="only score the first N sentences of each set")
     parser.add_argument("--save", action="store_true", help="write translations next to the checkpoint")
     args = parser.parse_args()
 
     device = get_device()
     model, tok = load_translator(args.checkpoint, device)
-    for name, label in TEST_SETS.items():
+    for name in args.sets:
         src = read_lines(RAW / f"{name}.en")[: args.limit]
         refs = [normalize(r) for r in read_lines(RAW / f"{name}.ml")[: args.limit]]
         t0 = time.time()
         hyps = translate_sentences(model, tok, src, device, beam=args.beam)
         bleu = sacrebleu.corpus_bleu(hyps, [refs])
         chrf = sacrebleu.corpus_chrf(hyps, [refs])
-        print(f"{label}: {len(src)} sentences, BLEU {bleu.score:.2f}, chrF {chrf.score:.2f} "
+        print(f"{SETS[name]}: {len(src)} sentences, BLEU {bleu.score:.2f}, chrF {chrf.score:.2f} "
               f"(beam {args.beam}, {time.time() - t0:.0f}s)")
         if args.save:
             out = Path(args.checkpoint).with_name(f"{name}.beam{args.beam}.hyp.ml")
