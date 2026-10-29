@@ -27,6 +27,10 @@ def test_keep_pair_filters():
     assert not keep_pair("സൂര്യൻ", "സൂര്യൻ", 60)  # wrong script on the English side
     assert not keep_pair("Hi", "സൂര്യൻ ഉദിക്കുന്നു ഉദിക്കുന്നു ഉദിക്കുന്നു", 60)  # length mismatch
     assert not keep_pair("", "സൂര്യൻ", 60)
+    assert not keep_pair("Rates were cut to 7.75 per cent.", "പലിശ 6.75% ആയി കുറച്ചു.", 60)  # different numbers
+    assert keep_pair("The CBI registered 1800 cases.", "സി.ബി.ഐ 1,800 കേസുകൾ രജിസ്റ്റർ ചെയ്തു.", 60)
+    assert keep_pair("Farmers pay only 4% interest.", "കർഷകർ നാലു ശതമാനം പലിശ മാത്രം നൽകണം.", 60)  # number as a word
+    assert keep_pair("Immediate protection of victims.", "6. ഇരകൾക്ക് ഉടനടി സംരക്ഷണം.", 60)  # list marker
 
 
 def test_match_quotes_drops_one_sided_quotes():

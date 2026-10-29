@@ -19,6 +19,14 @@ OUT = Path("data/processed")
 MALAYALAM = re.compile(r"[ഀ-ൿ]")
 LATIN = re.compile(r"[A-Za-z]")
 DOUBLE_QUOTES = re.compile(r'["“”«»]')
+NUMBERS = re.compile(r"\d[\d,]*")
+LIST_MARKER = re.compile(r"^\(?\d+[.)]\s+")
+
+
+def numbers(text):
+    # 1,800 and 1800, or 07 and 7, are the same number; a list marker at the
+    # start of a line ("6. ") is not part of the sentence
+    return {n.replace(",", "").lstrip("0") for n in NUMBERS.findall(LIST_MARKER.sub("", text))}
 
 
 def keep_pair(en, ml, max_words):
@@ -32,6 +40,12 @@ def keep_pair(en, ml, max_words):
     if MALAYALAM.search(en) or en_latin < 0.5 * len(en.replace(" ", "")):
         return False
     if ml_mal < 0.5 * len(ml.replace(" ", "")):
+        return False
+    # Different numbers on the two sides usually mean two related news
+    # sentences rather than a translation (iPhone 7 ... 2016 / 2020 ൽ ...).
+    # A side with no digits passes: translators often write numbers as words.
+    en_numbers, ml_numbers = numbers(en), numbers(ml)
+    if en_numbers and ml_numbers and en_numbers != ml_numbers:
         return False
     # Wildly different lengths usually mean a bad alignment
     ratio = len(ml) / len(en)
