@@ -212,19 +212,19 @@ class Transformer(nn.Module):
     def greedy_decode(self, src, max_len=128):
         # Translate a batch by repeatedly picking the most likely next word.
         # A translation is rarely more than twice as long as its source.
-        max_len = min(max_len, 2 * src.size(1) + 10)
+        limits = torch.clamp(2 * (src != PAD_ID).sum(1) + 10, max=max_len)
         memory, src_mask = self.encode(src)
         b = src.size(0)
         cache = self.new_cache()
         last = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
         done = torch.zeros(b, dtype=torch.bool, device=src.device)
         out = []
-        for step in range(max_len):
+        for step in range(int(limits.max())):
             next_id = self.decode_step(last, memory, src_mask, cache, step).argmax(-1)
             # Sentences that already finished just get padding
             next_id = next_id.masked_fill(done, PAD_ID)
             out.append(next_id)
-            done |= next_id == EOS_ID
+            done |= (next_id == EOS_ID) | (step + 1 >= limits)
             if done.all():
                 break
             last = next_id[:, None]

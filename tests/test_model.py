@@ -73,6 +73,24 @@ def test_greedy_decode_batch_handles_different_lengths():
     assert all(SOS_ID not in row and EOS_ID not in row and PAD_ID not in row for row in out)
 
 
+def test_greedy_decode_does_not_depend_on_batch():
+    # A short sentence has to stop at its own length limit, even when it is
+    # padded to the length of a much longer sentence in the same batch
+    torch.manual_seed(0)
+    model = Transformer(30, d_model=32, n_heads=4, n_layers=2, d_ff=64, dropout=0.0).eval()
+    with torch.no_grad():
+        # Random models tend to repeat <SOS>; with these rows at zero the
+        # output is ordinary tokens and never <EOS>
+        model.embedding.weight[[SOS_ID, EOS_ID]] = 0.0
+    short = torch.tensor([[1, 5, 6, 2]])
+    batch = torch.zeros(2, 15, dtype=torch.long)
+    batch[0, :4] = short[0]
+    batch[1] = torch.randint(4, 30, (15,))
+    alone = model.greedy_decode(short)[0]
+    assert len(alone) == 2 * 4 + 10
+    assert model.greedy_decode(batch)[0] == alone
+
+
 def test_cached_decode_step_matches_full_decode():
     model = tiny_model(vocab_size=20).eval()
     src = torch.tensor([[1, 4, 5, 6, 2], [1, 7, 2, 0, 0]])
