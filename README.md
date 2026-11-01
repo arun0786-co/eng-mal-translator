@@ -77,10 +77,15 @@ pairs used here:
 
 - the wrong script on either side;
 - very different lengths: from 40 English characters on, a Malayalam side
-  under 0.7 or over 2 times as long. This drops 4.6% of the pairs a looser
-  0.4 to 3 rule kept, nearly all partial translations or Malayalam that runs
-  on into the next sentence of a news article; 0.35% of FLORES pairs would
-  fail it;
+  under 0.7 or over 2 times as long (0.4 to 3 for shorter sentences). 0.35%
+  of FLORES pairs would fail it, and it drops 4.6% of the pairs that a 0.4 to
+  3 rule for every length kept. In samples of the Samanantar pairs it drops,
+  7 of 10 between 0.4 and 0.6 and 4 of 5 over 2 were partial translations,
+  Malayalam that runs on into the next sentence, or unrelated sentences, but
+  only 5 of 12 between 0.6 and 0.7 were; the rest were shortened translations
+  that would have been fine. It is too strict for PMIndia, whose translations
+  are more concise: it drops another 4.6% of PMIndia, and 8 of 12 sampled
+  were acceptable;
 - different numbers on the two sides (1.25%), mostly two related news
   sentences rather than a translation, such as "iPhone 7 ... September 2016"
   next to a Malayalam sentence about 2020.

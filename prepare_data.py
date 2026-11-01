@@ -48,9 +48,12 @@ def keep_pair(en, ml, max_words):
     if en_numbers and ml_numbers and en_numbers != ml_numbers:
         return False
     # Very different lengths usually mean a bad alignment. From 40 English
-    # characters on, a Malayalam side under 0.7 or over 2 times as long is
-    # nearly always a partial translation, or one that runs on into the next
-    # sentence of the article. Short sentences vary more ("Why?" / "എന്തിനുവേണ്ടി ?").
+    # characters on, under 0.5% of FLORES pairs have a Malayalam side under 0.7
+    # or over 2 times as long. Samanantar pairs that do are often partial
+    # translations, Malayalam that runs on into the next sentence of the
+    # article, or unrelated sentences, but some are shortened translations
+    # that would have been fine (see README). Short sentences vary more
+    # ("Why?" / "എന്തിനുവേണ്ടി ?").
     ratio = len(ml) / len(en)
     if len(en) >= 40:
         return 0.7 <= ratio <= 2.0
