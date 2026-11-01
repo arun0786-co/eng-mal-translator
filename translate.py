@@ -45,7 +45,7 @@ def load_translator(checkpoint, device):
 
 
 def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, max_len=200, length_penalty=1.6,
-                        no_repeat_ngram=0):
+                        no_repeat_ngram=4):
     if not sentences:
         return []
     model.eval()
@@ -57,10 +57,12 @@ def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, ma
     for start in range(0, len(order), batch_size):
         idx = order[start: start + batch_size]
         src = pad([encoded[i] for i in idx]).to(device)
+        # A length penalty above 1 favours longer translations, and the model's
+        # output runs short: chrF on FLORES dev rose from 38.7 at 1.0 to 39.6
+        # at 1.6 and changed little above that. Blocking repeated 4-grams stops
+        # the loops it sometimes falls into (തരം തരം തരം ...) and raised dev
+        # chrF from 39.6 to 39.9 (37.3 to 37.6 with greedy decoding).
         if beam > 1:
-            # A length penalty above 1 favours longer translations. The model's
-            # output runs short: chrF on FLORES dev rose from 37.4 at 1.0 to
-            # 38.8 at 1.6 and stayed flat above that.
             hyps = model.beam_search(src, beam_size=beam, max_len=max_len, length_penalty=length_penalty,
                                      no_repeat_ngram=no_repeat_ngram)
         else:
