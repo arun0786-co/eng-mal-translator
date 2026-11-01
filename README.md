@@ -52,6 +52,8 @@ source .venv/bin/activate
 pytest
 ```
 
+GitHub Actions runs the same tests on every push (`.github/workflows/tests.yml`).
+
 ## Data
 
 | corpus | pairs | use | license |
