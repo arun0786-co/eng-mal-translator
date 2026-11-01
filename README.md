@@ -34,7 +34,7 @@ The full translator builds on them:
 | `train.py` | training loop with warmup, label smoothing, dev evaluation and checkpoints |
 | `translate.py` | command-line translation, `--manglish` or `--both` for romanized output; interactive when nothing is piped in; splits lines into sentences first |
 | `evaluate.py` | BLEU and chrF on FLORES-200 devtest and Tatoeba, or the dev set with `--sets flores_dev` |
-| `average.py` | averages the weights of the last few checkpoints of a run |
+| `average.py` | averages the weights of the last few checkpoints of a run (`train.py` does it when it finishes) |
 | `manglish.py` | rule-based Malayalam script to Manglish conversion |
 
 Word-level vocabularies like the one in `vocab.py` fall apart for Malayalam:
@@ -116,7 +116,6 @@ python download_data.py --corpora samanantar
 python prepare_data.py --corpora samanantar --max-pairs 2000000 --vocab-size 16000
 python train.py --d-model 512 --n-heads 8 --n-layers 6 --d-ff 2048 \
     --max-tokens 25000 --lr 5e-4 --warmup 4000 --epochs 10 --amp
-python average.py checkpoints/step*.pt --out checkpoints/averaged.pt
 python evaluate.py --sets flores_dev --checkpoint checkpoints/best.pt
 python evaluate.py --sets flores_dev --checkpoint checkpoints/averaged.pt
 python evaluate.py --save            # test sets, with whichever scored higher on dev
@@ -125,16 +124,18 @@ python translate.py --manglish "Where is the railway station?"
 
 `train.py` keeps `checkpoints/best.pt` (best dev chrF on the first 400 dev
 sentences, set with `--dev-decode`), `checkpoints/last.pt`, the weights from
-the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`) and
+the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`), their
+average `checkpoints/averaged.pt` (written when training finishes) and
 `checkpoints/train.log`. `--resume` continues from `last.pt` at the exact batch
-it stopped on. A checkpoint folder has its own copy of `spm.model`, so it can
-be copied elsewhere and used directly; a folder whose `spm.model` differs from
-`data/processed/` holds another run's checkpoints, so `train.py` refuses to
-train into it. Multi-GPU training is not implemented.
+it stopped on. Without it, `train.py` will not start over in a folder that
+already holds a run, and it never trains into a folder whose `spm.model`
+differs from `data/processed/`. A checkpoint folder has its own copy of
+`spm.model`, so it can be copied elsewhere and used directly. Multi-GPU
+training is not implemented.
 
-Averaging the `step*.pt` weights with `average.py` often scores a little
-higher than any single checkpoint; compare them on the dev set, not the test
-sets. The same goes for the beam search length penalty (1.6 by default,
+The averaged weights often score a little higher than any single checkpoint
+(`average.py` makes the same average by hand); compare them on the dev set,
+not the test sets. The same goes for the beam search length penalty (1.6 by default,
 `--length-penalty`), which was tuned on dev for the model below.
 
 chrF is the main number to watch. Malayalam packs several English words into

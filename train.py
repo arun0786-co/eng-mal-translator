@@ -5,7 +5,8 @@
     python train.py --resume              # continue from checkpoints/last.pt
 
 Saves checkpoints/best.pt (best dev chrF), checkpoints/last.pt, the weights
-from the last few evals (step*.pt, see average.py) and a log.
+from the last few evals (step*.pt), their average (averaged.pt, written when
+training finishes) and a log.
 """
 import argparse
 import math
@@ -17,6 +18,7 @@ import sacrebleu
 import torch
 import torch.nn.functional as F
 
+from average import average_checkpoints
 from data import PairDataset, Tokenizer, collate, make_batches, normalize, read_lines
 from model import PAD_ID, Transformer
 from translate import get_device, translate_sentences
@@ -92,6 +94,8 @@ def main():
     device = get_device()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if not args.resume and (out / "last.pt").exists():
+        parser.error(f"{out}/ already holds a training run. Add --resume to continue it, or train into another --out.")
     # Keep the tokenizer next to the checkpoints so a checkpoint folder is self-contained
     if tokenizer_conflict(DATA / "spm.model", out / "spm.model"):
         parser.error(f"{out}/ holds checkpoints made with a different tokenizer than {DATA / 'spm.model'}. "
@@ -211,6 +215,10 @@ def main():
 
     if last_eval != step:
         evaluate()
+    if args.keep_snapshots > 1:
+        snapshots = sorted(out.glob("step*.pt"))
+        torch.save(average_checkpoints(snapshots), out / "averaged.pt")
+        log(f"averaged {len(snapshots)} snapshots into {out / 'averaged.pt'}")
     log(f"done: {step} steps in {(time.time() - t0) / 60:.1f} min, best dev chrF {best_chrf:.2f}")
 
 
