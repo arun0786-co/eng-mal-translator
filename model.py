@@ -1,3 +1,9 @@
+"""The Transformer encoder-decoder, written out by hand.
+
+Positional encoding, multi-head attention, pre-norm encoder and decoder
+layers, and greedy and beam search decoding that cache each layer's keys and
+values. The first four scripts (vocab.py ... positional.py) build up to it.
+"""
 import math
 
 import torch

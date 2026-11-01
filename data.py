@@ -1,3 +1,6 @@
+"""Text normalization, the subword tokenizer, and storing and batching the
+encoded sentence pairs.
+"""
 import random
 import re
 import unicodedata
@@ -6,7 +9,7 @@ from array import array
 import sentencepiece as spm
 import torch
 
-from model import EOS_ID, PAD_ID, SOS_ID
+from model import EOS_ID, PAD_ID, SOS_ID, UNK_ID
 
 # Older Malayalam text writes chillu letters as consonant + virama + ZWJ,
 # newer text uses single atomic characters. Both look the same on screen,
@@ -67,7 +70,7 @@ def train_tokenizer(text_files, model_prefix, vocab_size, max_sentences=2_000_00
         pad_id=PAD_ID, pad_piece="<PAD>",
         bos_id=SOS_ID, bos_piece="<SOS>",
         eos_id=EOS_ID, eos_piece="<EOS>",
-        unk_id=3, unk_piece="<UNK>",
+        unk_id=UNK_ID, unk_piece="<UNK>",
         num_threads=8,
         minloglevel=2,
     )
