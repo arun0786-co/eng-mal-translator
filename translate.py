@@ -5,6 +5,7 @@
     python translate.py --both "The sun rises in the east."       # both, one line each
     python translate.py --beam 1 "Greedy decoding is faster."
     echo "Good morning." | python translate.py      # each line of stdin
+    python translate.py < story.txt > story.ml.txt  # a whole file, blank lines kept
     python translate.py --both                      # type sentences one at a time
 """
 import argparse
