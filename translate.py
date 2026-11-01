@@ -44,6 +44,8 @@ def load_translator(checkpoint, device):
 
 
 def translate_sentences(model, tok, sentences, device, beam=4, batch_size=64, max_len=200, length_penalty=1.6):
+    if not sentences:
+        return []
     model.eval()
     encoded = [ids[:max_len] for ids in tok.encode(sentences)]
     # Batch sentences of similar length together so there is little padding,
@@ -78,8 +80,9 @@ def split_sentences(text):
 
 def translate_text(model, tok, lines, device, beam=4):
     # The model learned from single sentences and tends to drop the end of a
-    # line that has several, so translate each sentence and join them back up
-    pieces = [split_sentences(line) for line in lines]
+    # line that has several, so translate each sentence and join them back up.
+    # Blank lines stay blank, so a translated file lines up with the original.
+    pieces = [split_sentences(line) if line.strip() else [] for line in lines]
     flat = translate_sentences(model, tok, [s for p in pieces for s in p], device, beam=beam)
     out, i = [], 0
     for p in pieces:
@@ -121,7 +124,7 @@ def main():
             if line:
                 show(translate_text(model, tok, [line], device, beam=args.beam)[0])
     else:
-        sentences = [line.strip() for line in sys.stdin if line.strip()]
+        sentences = [line.strip() for line in sys.stdin]
     for translation in translate_text(model, tok, sentences, device, beam=args.beam):
         show(translation)
 

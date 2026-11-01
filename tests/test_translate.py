@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from model import EOS_ID, SOS_ID, Transformer
-from translate import split_sentences, translate_sentences
+from translate import split_sentences, translate_sentences, translate_text
 
 
 class WordTokenizer:
@@ -33,6 +33,24 @@ def test_translations_keep_the_input_order(beam):
     one_by_one = [translate_sentences(model, tok, [s], cpu, beam=beam)[0] for s in sentences]
     assert len(set(one_by_one)) > 2
     assert translate_sentences(model, tok, sentences, cpu, beam=beam, batch_size=2) == one_by_one
+
+
+class NoBlankTokenizer(WordTokenizer):
+    def encode(self, sentences):
+        assert all(s.strip() for s in sentences), "a blank line reached the model"
+        return super().encode(sentences)
+
+
+def test_blank_lines_stay_blank():
+    # The model would make something up for an empty line, so it never sees one
+    torch.manual_seed(0)
+    words = "a b c".split()
+    model = Transformer(len(words) + 4, d_model=32, n_heads=4, n_layers=2, d_ff=64, dropout=0.0).eval()
+    tok = NoBlankTokenizer(words)
+    cpu = torch.device("cpu")
+    expected = translate_sentences(model, tok, ["a b", "c"], cpu, beam=1)
+    assert translate_text(model, tok, ["a b", "", "c"], cpu, beam=1) == [expected[0], "", expected[1]]
+    assert translate_text(model, tok, ["", " "], cpu, beam=1) == ["", ""]
 
 
 @pytest.mark.parametrize("text, sentences", [
