@@ -99,6 +99,8 @@ def main():
     parser.add_argument("--manglish", action="store_true", help="print Manglish instead of Malayalam script")
     parser.add_argument("--both", action="store_true", help="print the Malayalam and the Manglish")
     args = parser.parse_args()
+    if not Path(args.checkpoint).exists():
+        parser.error(f"no checkpoint at {args.checkpoint}: train one first (see README) or pass --checkpoint")
 
     device = get_device()
     model, tok = load_translator(args.checkpoint, device)

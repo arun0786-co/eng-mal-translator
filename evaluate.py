@@ -35,6 +35,8 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="only score the first N sentences of each set")
     parser.add_argument("--save", action="store_true", help="write translations next to the checkpoint")
     args = parser.parse_args()
+    if not Path(args.checkpoint).exists():
+        parser.error(f"no checkpoint at {args.checkpoint}: train one first (see README) or pass --checkpoint")
 
     device = get_device()
     model, tok = load_translator(args.checkpoint, device)
