@@ -210,29 +210,29 @@ class Transformer(nn.Module):
         return self.out_proj(self.decoder_norm(x))[:, -1]
 
     @torch.no_grad()
-    def greedy_decode(self, src, max_len=128):
+    def greedy_decode(self, src, max_len=128, no_repeat_ngram=0):
         # Translate a batch by repeatedly picking the most likely next word.
         # A translation is rarely more than twice as long as its source.
         limits = torch.clamp(2 * (src != PAD_ID).sum(1) + 10, max=max_len)
         memory, src_mask = self.encode(src)
         b = src.size(0)
         cache = self.new_cache()
-        last = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
+        tokens = torch.full((b, 1), SOS_ID, dtype=torch.long, device=src.device)
         done = torch.zeros(b, dtype=torch.bool, device=src.device)
-        out = []
         for step in range(int(limits.max())):
-            next_id = self.decode_step(last, memory, src_mask, cache, step).argmax(-1)
+            logits = self.decode_step(tokens[:, -1:], memory, src_mask, cache, step)
+            if no_repeat_ngram:
+                logits = logits.masked_fill(repeated_ngram_mask(tokens, no_repeat_ngram, logits.size(-1)), float("-inf"))
             # Sentences that already finished just get padding
-            next_id = next_id.masked_fill(done, PAD_ID)
-            out.append(next_id)
+            next_id = logits.argmax(-1).masked_fill(done, PAD_ID)
+            tokens = torch.cat([tokens, next_id[:, None]], dim=1)
             done |= (next_id == EOS_ID) | (step + 1 >= limits)
             if done.all():
                 break
-            last = next_id[:, None]
-        return [strip_special(row) for row in torch.stack(out, dim=1).tolist()]
+        return [strip_special(row) for row in tokens.tolist()]
 
     @torch.no_grad()
-    def beam_search(self, src, beam_size=4, max_len=128, length_penalty=1.0):
+    def beam_search(self, src, beam_size=4, max_len=128, length_penalty=1.0, no_repeat_ngram=0):
         # Translate a batch, keeping the beam_size best partial translations of
         # each sentence at every step instead of only the single best one.
         # Each sentence gets k rows, so the decoder runs on (batch * k) rows.
@@ -255,6 +255,8 @@ class Transformer(nn.Module):
         for step in range(1, max(limits) + 1):
             log_probs = torch.log_softmax(self.decode_step(tokens[:, -1:], memory, src_mask, cache, step - 1), dim=-1)
             vocab = log_probs.size(-1)
+            if no_repeat_ngram:
+                log_probs = log_probs.masked_fill(repeated_ngram_mask(tokens, no_repeat_ngram, vocab), float("-inf"))
             candidates = (scores.view(-1, 1) + log_probs).view(b, k * vocab)
             # 2k candidates per sentence: at most k of them can be <EOS>, so
             # at least k are left to continue
@@ -299,6 +301,21 @@ class Transformer(nn.Module):
                 break
 
         return [strip_special(max(f, key=lambda x: x[0])[1]) for f in finished]
+
+
+def repeated_ngram_mask(tokens, n, vocab_size):
+    # True for each next token that would repeat an n-gram already in its row:
+    # wherever the last n-1 tokens appeared before, the token that followed
+    # them then is banned now. tokens: (rows, length) -> (rows, vocab_size)
+    rows, length = tokens.shape
+    mask = torch.zeros(rows, vocab_size, dtype=torch.bool, device=tokens.device)
+    if length < n:
+        return mask
+    grams = tokens.unfold(1, n, 1)  # (rows, length - n + 1, n)
+    hit = (grams[:, :, :-1] == tokens[:, None, length - n + 1:]).all(-1)
+    row, pos = hit.nonzero(as_tuple=True)
+    mask[row, grams[row, pos, -1]] = True
+    return mask
 
 
 def strip_special(ids):

@@ -3,7 +3,8 @@ import math
 import pytest
 import torch
 
-from model import EOS_ID, PAD_ID, SOS_ID, PositionalEncoding, Transformer, make_tgt_mask, strip_special
+from model import (EOS_ID, PAD_ID, SOS_ID, PositionalEncoding, Transformer, make_tgt_mask,
+                   repeated_ngram_mask, strip_special)
 
 
 def tiny_model(vocab_size=9):
@@ -169,6 +170,53 @@ def test_batched_beam_search_matches_reference(length_penalty):
         expected = [reference_beam_search(model, torch.tensor([ids]), beam_size=3, length_penalty=length_penalty)
                     for ids in sentences]
         assert model.beam_search(batch, beam_size=3, length_penalty=length_penalty) == expected
+
+
+def test_repeated_ngram_mask():
+    tokens = torch.tensor([[1, 5, 6, 5], [1, 7, 7, 7]])
+    banned = lambda mask: [row.nonzero().flatten().tolist() for row in mask]
+    assert banned(repeated_ngram_mask(tokens, 2, 8)) == [[6], [7]]  # 5 6 and 7 7 were seen
+    assert banned(repeated_ngram_mask(tokens, 3, 8)) == [[], [7]]  # 6 5 was not
+    assert not repeated_ngram_mask(tokens, 5, 8).any()  # shorter than n
+
+
+class FixedPreference(Transformer):
+    # Always prefers token 4, then 5, then 6 ..., whatever came before, so on
+    # its own it writes 4 4 4 ... and never <EOS>
+    def decode_step(self, *args):
+        logits = super().decode_step(*args)  # still fills the cache
+        fixed = torch.full_like(logits, float("-inf"))
+        fixed[:, 4:] = -torch.arange(logits.size(1) - 4, dtype=logits.dtype)
+        return fixed
+
+
+def blocked_greedy(length, n, vocab_size):
+    # The same choice made the slow way: the most preferred token whose
+    # n-gram with the tokens before it has not appeared yet
+    seq = [SOS_ID]
+    for _ in range(length):
+        tail = seq[len(seq) - n + 1:]
+        banned = {seq[i + n - 1] for i in range(len(seq) - n + 1) if seq[i: i + n - 1] == tail}
+        seq.append(min(t for t in range(4, vocab_size) if t not in banned))
+    return seq[1:]
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_no_repeat_ngram(n):
+    torch.manual_seed(0)
+    model = FixedPreference(40, d_model=16, n_heads=2, n_layers=1, d_ff=32, dropout=0.0).eval()
+    src = torch.randint(4, 40, (3, 6))  # 6 tokens: outputs run to the limit of 22
+    assert model.greedy_decode(src) == [[4] * 22] * 3
+    assert model.greedy_decode(src, no_repeat_ngram=n) == [blocked_greedy(22, n, 40)] * 3
+
+    def repeats(ids):
+        grams = list(zip(*(ids[i:] for i in range(n))))
+        return len(set(grams)) < len(grams)
+
+    beams = model.beam_search(src, beam_size=3, no_repeat_ngram=n)
+    assert repeats(model.beam_search(src, beam_size=3)[0])
+    assert not any(repeats(ids) for ids in beams)
+    assert beams == [model.beam_search(row[None], beam_size=3, no_repeat_ngram=n)[0] for row in src]
 
 
 def test_strip_special():
