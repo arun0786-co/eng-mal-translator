@@ -10,6 +10,8 @@ python translate.py --manglish "The sun rises."   # Manglish
 python translate.py --both                        # type sentences, get both back
 ```
 
+The repository has no trained weights, so train a model first (see Running).
+
 ## Files
 
 The first four scripts are the step-by-step pieces, each one runnable on its own:
@@ -52,25 +54,37 @@ pytest
 
 ## Data
 
-| corpus | pairs | use |
-|---|---|---|
-| PMIndia (original statmt release) | 33k | small, government press releases; good for checking the pipeline |
-| Samanantar v0.2 (via OPUS) | 5.9M | main training data, ~410 MB zip |
-| FLORES-200 dev / devtest | 997 / 1012 | dev set during training / final test |
-| Tatoeba | 802 | second test set of short everyday sentences |
+| corpus | pairs | use | license |
+|---|---|---|---|
+| PMIndia (original statmt release) | 33k | small, government press releases; good for checking the pipeline | CC BY 4.0 |
+| Samanantar v0.2 (via OPUS) | 5.9M | main training data, ~410 MB zip | CC0 for AI4Bharat's packaging, see below |
+| FLORES-200 dev / devtest | 997 / 1012 | dev set during training / final test | CC BY-SA 4.0 |
+| Tatoeba | 802 | second test set of short everyday sentences | CC BY 2.0 FR |
+
+Licenses are as stated by [PMIndia](https://data.statmt.org/pmindia/README),
+[AI4Bharat](https://indicnlp.ai4bharat.org/samanantar),
+[FLORES](https://github.com/facebookresearch/flores) and
+[Tatoeba](https://tatoeba.org/en/terms_of_use). AI4Bharat says it does not own
+the text Samanantar was extracted from, and the [Hugging Face
+copy](https://huggingface.co/datasets/ai4bharat/samanantar) is marked CC BY-NC
+4.0, so check before using a model trained on it commercially.
 
 `prepare_data.py` removes test sentences from the training data and drops
-pairs that are probably not translations: the wrong script on either side,
-very different lengths, or different numbers on the two sides. From 40
-English characters on, a Malayalam side under 0.7 or over 2 times as long
-counts as very different. That drops 4.6% of the pairs a looser 0.4 to 3 rule
-kept, nearly all partial translations or Malayalam that runs on into the next
-sentence of a news article; it would also drop 0.35% of the FLORES pairs. On
-1M Samanantar pairs the number rule drops 1.25%, mostly two related news
-sentences rather than a translation, such as "iPhone 7 ... September 2016"
-next to a Malayalam sentence about 2020. It also removes quote marks that only
-one side has (3.7% of those pairs), which otherwise teach the model to open
-plain questions with a stray “.
+pairs that are probably not translations. Shares are for the 1M Samanantar
+pairs used here:
+
+- the wrong script on either side;
+- very different lengths: from 40 English characters on, a Malayalam side
+  under 0.7 or over 2 times as long. This drops 4.6% of the pairs a looser
+  0.4 to 3 rule kept, nearly all partial translations or Malayalam that runs
+  on into the next sentence of a news article; 0.35% of FLORES pairs would
+  fail it;
+- different numbers on the two sides (1.25%), mostly two related news
+  sentences rather than a translation, such as "iPhone 7 ... September 2016"
+  next to a Malayalam sentence about 2020.
+
+It also removes quote marks that only one side has (3.7% of pairs), which
+otherwise teach the model to open plain questions with a stray “.
 
 All text first goes through `normalize` in `data.py`: Unicode NFC, one form
 for each chillu letter, and no zero-width characters. sentencepiece reads a
@@ -111,13 +125,15 @@ python translate.py --manglish "Where is the railway station?"
 sentences, set with `--dev-decode`), `checkpoints/last.pt`, the weights from
 the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`) and
 `checkpoints/train.log`. `--resume` continues from `last.pt` at the exact batch
-it stopped on. A folder whose `spm.model` differs from `data/processed/` holds
-another run's checkpoints, so `train.py` refuses to train into it. Averaging the `step*.pt` weights with `average.py` often scores
-a little higher than any single checkpoint; compare them on the dev set, not
-the test sets. The same goes for the beam search length penalty (1.6 by
-default, `--length-penalty`), which was tuned on dev for the model below. A
-checkpoint folder has its own copy of `spm.model`, so it can be copied
-elsewhere and used directly. Multi-GPU training is not implemented.
+it stopped on. A checkpoint folder has its own copy of `spm.model`, so it can
+be copied elsewhere and used directly; a folder whose `spm.model` differs from
+`data/processed/` holds another run's checkpoints, so `train.py` refuses to
+train into it. Multi-GPU training is not implemented.
+
+Averaging the `step*.pt` weights with `average.py` often scores a little
+higher than any single checkpoint; compare them on the dev set, not the test
+sets. The same goes for the beam search length penalty (1.6 by default,
+`--length-penalty`), which was tuned on dev for the model below.
 
 chrF is the main number to watch. Malayalam packs several English words into
 one, so word-level BLEU stays low even for reasonable translations.
@@ -132,9 +148,10 @@ depend on the neighbouring letters: ട after a vowel is d (നിങ്ങള�
 ningalude, but ഇഷ്ടം -> ishtam), a consonant followed by ്വ is written
 with w (സ്വന്തം -> swantham), and a word ending in a consonant that native
 words rarely end in (സ, ഷ, ഡ, ഗ, ജ and a few more) gets no final u, since it
-is nearly always English or a name (ബസ് -> bas, സുരേഷ് -> suresh, പ്രസിഡന്റ്
--> prasidant, but മനസ്സ് -> manassu). Long vowels are doubled (മലയാളം -> malayaalam),
-which is clearer than the common "malayalam" but less casual.
+is nearly always English or a name (ബസ് -> bas, സുരേഷ് -> suresh,
+പ്രസിഡന്റ് -> prasidant, but മനസ്സ് -> manassu). Long vowels are doubled
+(മലയാളം -> malayaalam), which is clearer than the common "malayalam" but less
+casual.
 
 ```
 $ python translate.py --both --checkpoint checkpoints/averaged.pt
@@ -202,3 +219,15 @@ enikku chaaya ishtamaanu.
   beam 4 5.3x faster with identical output; a full `evaluate.py` run takes
   about 20 s on the M4 Pro.
 - `--amp` has not been run (no CUDA GPU used yet).
+
+## Credits
+
+- Samanantar: Ramesh et al., "Samanantar: The Largest Publicly Available
+  Parallel Corpora Collection for 11 Indic Languages", TACL 10 (2022).
+- PMIndia: Haddow and Kirefu, "PMIndia -- A Collection of Parallel Corpora of
+  Languages of India", arXiv:2001.09907 (2020).
+- FLORES-200: NLLB Team, "No Language Left Behind: Scaling Human-Centered
+  Machine Translation" (2022).
+- Tatoeba: sentences from [tatoeba.org](https://tatoeba.org), through
+  [OPUS](https://opus.nlpl.eu).
+- The model follows Vaswani et al., "Attention Is All You Need" (2017).
