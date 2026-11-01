@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--checkpoint", default=default_checkpoint(), help="default: checkpoints/averaged.pt, else best.pt")
     parser.add_argument("--beam", type=int, default=4)
     parser.add_argument("--length-penalty", type=float, default=1.6, help="above 1 favours longer translations")
-    parser.add_argument("--no-repeat-ngram", type=int, default=4, help="never repeat this many tokens in a row (0 = off)")
+    parser.add_argument("--no-repeat-ngram", type=int, default=4, help="never use the same sequence of this many tokens twice (0 = off)")
     parser.add_argument("--sets", nargs="+", choices=SETS, default=["flores_test", "tatoeba"])
     parser.add_argument("--limit", type=int, default=None, help="only score the first N sentences of each set")
     parser.add_argument("--save", action="store_true", help="write translations next to the checkpoint")
