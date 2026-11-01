@@ -3,7 +3,7 @@ import math
 import torch
 
 from model import Transformer
-from train import compute_loss, lr_at
+from train import compute_loss, lr_at, tokenizer_conflict
 
 
 def test_lr_warms_up_then_decays():
@@ -25,3 +25,15 @@ def test_loss_under_bf16_autocast():
     assert n_tokens == 5
     assert loss.dtype == torch.float32 and torch.isfinite(loss)
     assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
+
+
+def test_tokenizer_conflict(tmp_path):
+    new = tmp_path / "spm.model"
+    new.write_bytes(b"tokenizer A")
+    existing = tmp_path / "run" / "spm.model"
+    assert not tokenizer_conflict(new, existing)  # new folder
+    existing.parent.mkdir()
+    existing.write_bytes(b"tokenizer A")
+    assert not tokenizer_conflict(new, existing)  # resuming the same run
+    existing.write_bytes(b"tokenizer B")
+    assert tokenizer_conflict(new, existing)  # another run's checkpoints

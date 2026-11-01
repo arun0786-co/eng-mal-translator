@@ -31,6 +31,12 @@ def lr_at(step, peak_lr, warmup):
     return peak_lr * min(step / warmup, math.sqrt(warmup / step))
 
 
+def tokenizer_conflict(new, existing):
+    # A checkpoint folder already holding a different tokenizer has another
+    # run's checkpoints, which would stop working if it were replaced
+    return existing.exists() and existing.read_bytes() != new.read_bytes()
+
+
 def compute_loss(model, src, tgt, label_smoothing):
     # The decoder sees <SOS> w1 w2 ... and must predict w1 w2 ... <EOS>
     logits = model(src, tgt[:, :-1])
@@ -87,6 +93,9 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     # Keep the tokenizer next to the checkpoints so a checkpoint folder is self-contained
+    if tokenizer_conflict(DATA / "spm.model", out / "spm.model"):
+        parser.error(f"{out}/ holds checkpoints made with a different tokenizer than {DATA / 'spm.model'}. "
+                     "Train into another --out, or prepare the data that run used to resume it.")
     shutil.copy(DATA / "spm.model", out / "spm.model")
     log_file = open(out / "train.log", "a", encoding="utf-8")
 

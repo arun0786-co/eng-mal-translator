@@ -111,7 +111,8 @@ python translate.py --manglish "Where is the railway station?"
 sentences, set with `--dev-decode`), `checkpoints/last.pt`, the weights from
 the last 5 evaluations (`step*.pt`, set with `--keep-snapshots`) and
 `checkpoints/train.log`. `--resume` continues from `last.pt` at the exact batch
-it stopped on. Averaging the `step*.pt` weights with `average.py` often scores
+it stopped on. A folder whose `spm.model` differs from `data/processed/` holds
+another run's checkpoints, so `train.py` refuses to train into it. Averaging the `step*.pt` weights with `average.py` often scores
 a little higher than any single checkpoint; compare them on the dev set, not
 the test sets. The same goes for the beam search length penalty (1.6 by
 default, `--length-penalty`), which was tuned on dev for the model below. A
