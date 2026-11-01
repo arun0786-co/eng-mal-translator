@@ -181,7 +181,7 @@ enikku chaaya ishtamaanu.
 
 ## Status
 
-- All code is written and `pytest` passes (71 tests).
+- All code is written and `pytest` passes (72 tests).
 - Trained model: the default small model (11.5M parameters) on 1M Samanantar
   pairs for 12 epochs on an M4 Pro Mac. It was trained twice with the same
   settings: the first run's data was prepared before the zero-width, quote,

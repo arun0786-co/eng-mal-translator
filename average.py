@@ -23,6 +23,11 @@ def average_checkpoints(paths):
         for name, t in ckpt["model"].items():
             total[name] += t.double()
     model = {name: (t / len(paths)).to(first["model"][name].dtype) for name, t in total.items()}
+    # Tied weights (the embedding and the output layer) are one tensor in the
+    # checkpoints. Keep them one, or the saved file holds the matrix twice.
+    shared = {}
+    for name, t in first["model"].items():
+        model[name] = shared.setdefault(t.data_ptr(), model[name])
     return {"config": first["config"], "model": model, "averaged": [str(p) for p in paths]}
 
 
