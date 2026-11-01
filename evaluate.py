@@ -41,6 +41,11 @@ def main():
 
     device = get_device()
     model, tok = load_translator(args.checkpoint, device)
+    settings = f"beam {args.beam}"
+    if args.beam > 1:
+        settings += f", length penalty {args.length_penalty}"
+    if args.no_repeat_ngram:
+        settings += f", no repeated {args.no_repeat_ngram}-grams"
     for name in args.sets:
         src = read_lines(RAW / f"{name}.en")[: args.limit]
         refs = [normalize(r) for r in read_lines(RAW / f"{name}.ml")[: args.limit]]
@@ -50,7 +55,7 @@ def main():
         bleu = sacrebleu.corpus_bleu(hyps, [refs])
         chrf = sacrebleu.corpus_chrf(hyps, [refs])
         print(f"{SETS[name]}: {len(src)} sentences, BLEU {bleu.score:.2f}, chrF {chrf.score:.2f} "
-              f"(beam {args.beam}, {time.time() - t0:.0f}s)")
+              f"({settings}, {time.time() - t0:.0f}s)")
         if args.save:
             ckpt = Path(args.checkpoint)
             out = ckpt.with_name(f"{ckpt.stem}.{name}.beam{args.beam}.hyp.ml")
