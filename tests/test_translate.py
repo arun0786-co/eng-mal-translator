@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from model import EOS_ID, SOS_ID, Transformer
-from translate import split_sentences, translate_sentences, translate_text
+from translate import default_checkpoint, split_sentences, translate_sentences, translate_text
 
 
 class WordTokenizer:
@@ -51,6 +51,13 @@ def test_blank_lines_stay_blank():
     expected = translate_sentences(model, tok, ["a b", "c"], cpu, beam=1)
     assert translate_text(model, tok, ["a b", "", "c"], cpu, beam=1) == [expected[0], "", expected[1]]
     assert translate_text(model, tok, ["", " "], cpu, beam=1) == ["", ""]
+
+
+def test_default_checkpoint(tmp_path):
+    # averaged.pt only exists once a run has finished
+    assert default_checkpoint(tmp_path) == str(tmp_path / "best.pt")
+    (tmp_path / "averaged.pt").touch()
+    assert default_checkpoint(tmp_path) == str(tmp_path / "averaged.pt")
 
 
 @pytest.mark.parametrize("text, sentences", [

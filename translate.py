@@ -35,6 +35,14 @@ def get_device():
     return torch.device("cpu")
 
 
+def default_checkpoint(folder="checkpoints"):
+    # train.py averages its last snapshots into averaged.pt when it finishes.
+    # The average translated at least as well as best.pt in both runs so far,
+    # but a run that was stopped early only has best.pt.
+    averaged = Path(folder) / "averaged.pt"
+    return str(averaged) if averaged.exists() else str(Path(folder) / "best.pt")
+
+
 def load_translator(checkpoint, device):
     ckpt = torch.load(checkpoint, map_location="cpu")
     model = Transformer(**ckpt["config"])
@@ -99,7 +107,7 @@ def translate_text(model, tok, lines, device, beam=4):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("text", nargs="*", help="English sentence to translate; reads stdin if empty")
-    parser.add_argument("--checkpoint", default="checkpoints/best.pt")
+    parser.add_argument("--checkpoint", default=default_checkpoint(), help="default: checkpoints/averaged.pt, else best.pt")
     parser.add_argument("--beam", type=int, default=4, help="beam size, 1 = greedy")
     parser.add_argument("--manglish", action="store_true", help="print Manglish instead of Malayalam script")
     parser.add_argument("--both", action="store_true", help="print the Malayalam and the Manglish")

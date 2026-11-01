@@ -17,7 +17,7 @@ from pathlib import Path
 import sacrebleu
 
 from data import normalize, read_lines
-from translate import get_device, load_translator, translate_sentences
+from translate import default_checkpoint, get_device, load_translator, translate_sentences
 
 RAW = Path("data/raw")
 SETS = {
@@ -29,7 +29,7 @@ SETS = {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--checkpoint", default="checkpoints/best.pt")
+    parser.add_argument("--checkpoint", default=default_checkpoint(), help="default: checkpoints/averaged.pt, else best.pt")
     parser.add_argument("--beam", type=int, default=4)
     parser.add_argument("--length-penalty", type=float, default=1.6, help="above 1 favours longer translations")
     parser.add_argument("--no-repeat-ngram", type=int, default=4, help="never repeat this many tokens in a row (0 = off)")
