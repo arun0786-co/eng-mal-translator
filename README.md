@@ -61,8 +61,12 @@ pytest
 
 `prepare_data.py` removes test sentences from the training data and drops
 pairs that are probably not translations: the wrong script on either side,
-very different lengths, or different numbers on the two sides. On 1M
-Samanantar pairs the number rule drops 1.25%, mostly two related news
+very different lengths, or different numbers on the two sides. From 40
+English characters on, a Malayalam side under 0.7 or over 2 times as long
+counts as very different. That drops 4.6% of the pairs a looser 0.4 to 3 rule
+kept, nearly all partial translations or Malayalam that runs on into the next
+sentence of a news article; it would also drop 0.35% of the FLORES pairs. On
+1M Samanantar pairs the number rule drops 1.25%, mostly two related news
 sentences rather than a translation, such as "iPhone 7 ... September 2016"
 next to a Malayalam sentence about 2020. It also removes quote marks that only
 one side has (3.7% of those pairs), which otherwise teach the model to open

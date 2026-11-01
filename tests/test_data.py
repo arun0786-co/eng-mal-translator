@@ -38,6 +38,16 @@ def test_keep_pair_filters():
     assert keep_pair("The CBI registered 1800 cases.", "സി.ബി.ഐ 1,800 കേസുകൾ രജിസ്റ്റർ ചെയ്തു.", 60)
     assert keep_pair("Farmers pay only 4% interest.", "കർഷകർ നാലു ശതമാനം പലിശ മാത്രം നൽകണം.", 60)  # number as a word
     assert keep_pair("Immediate protection of victims.", "6. ഇരകൾക്ക് ഉടനടി സംരക്ഷണം.", 60)  # list marker
+    # From 40 English characters on, the lengths must be closer: a much shorter
+    # Malayalam side is usually a partial translation, a much longer one runs on
+    # into the next sentence of the article. Short sentences vary more.
+    assert not keep_pair("If you live in an area where the response is limited, focus on the good you do.",
+                         "ശുശ്രൂഷയിൽ ചെയ്യുന്ന നന്മയിൽ ശ്രദ്ധിക്കുക.", 60)
+    assert not keep_pair("BJP had managed to win just three seats.",
+                         "അതേ സമയം ബംഗാൾ സ്വന്തമാക്കുകയെന്ന ലക്ഷ്യവുമായി ഇറങ്ങിയ ബിജെപിക്ക് മൂന്ന് സീറ്റിൽ മാത്രമാണ് ജയിക്കാൻ സാധിച്ചത്.", 60)
+    assert keep_pair("The woman surrendered to the police after committing the crime.",
+                     "കുറ്റകൃത്യം ചെയ്ത ശേഷം യുവതി പൊലീസിൽ കീഴടങ്ങുകയായിരുന്നു.", 60)
+    assert keep_pair("I can get you fired.", "എനിക്ക് നിങ്ങളെ ജോലിയിൽ നിന്നും പുറത്താക്കാൻ കഴിയും.", 60)
 
 
 def test_match_quotes_drops_one_sided_quotes():

@@ -47,8 +47,13 @@ def keep_pair(en, ml, max_words):
     en_numbers, ml_numbers = numbers(en), numbers(ml)
     if en_numbers and ml_numbers and en_numbers != ml_numbers:
         return False
-    # Wildly different lengths usually mean a bad alignment
+    # Very different lengths usually mean a bad alignment. From 40 English
+    # characters on, a Malayalam side under 0.7 or over 2 times as long is
+    # nearly always a partial translation, or one that runs on into the next
+    # sentence of the article. Short sentences vary more ("Why?" / "എന്തിനുവേണ്ടി ?").
     ratio = len(ml) / len(en)
+    if len(en) >= 40:
+        return 0.7 <= ratio <= 2.0
     return 0.4 <= ratio <= 3.0
 
 
