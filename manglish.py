@@ -43,6 +43,11 @@ SIGNS = {
     "൫": "5", "൬": "6", "൭": "7", "൮": "8", "൯": "9",
 }
 
+# Native Malayalam words rarely end in these, so a word that does is nearly
+# always English or a name and gets no final "u": ബസ് -> bas, സുരേഷ് -> suresh,
+# പ്രസിഡന്റ് -> prasidant. (മുളക് -> mulak is one of the few misses.)
+NO_FINAL_U = {"സ", "ഷ", "ഡ", "ഗ", "ജ", "ബ", "ഫ", "ക", "ങ", "ന്റ", "സ്റ്റ"}
+
 # Longest match first: a cluster, else a single consonant
 CONSONANT_RE = re.compile("|".join(sorted(list(CLUSTERS) + list(CONSONANTS), key=len, reverse=True)))
 
@@ -58,7 +63,7 @@ def to_manglish(text):
         if not m:
             ch = text[i]
             if ch == "ം" and text[i + 1: i + 2] in ("ക", "ഖ", "ഗ", "ഘ"):
-                out.append("n")  # ഇംഗ്ലീഷ് -> ingleeshu
+                out.append("n")  # ഇംഗ്ലീഷ് -> ingleesh
             elif ch != VIRAMA:  # a virama after a vowel is silent: അതു് -> athu
                 out.append(VOWELS.get(ch) or SIGNS.get(ch) or ch)
             i += 1
@@ -82,11 +87,10 @@ def to_manglish(text):
             i += 1
             after = text[i] if i < len(text) else ""
             # A virama before another consonant joins them with no vowel.
-            # At the end of a word it is pronounced as a short "u" (എന്ത് -> enthu).
-            # A single സ there mostly ends an English word: ബസ് -> bas, പോലീസ് ->
-            # polees, but മനസ്സ് -> manassu.
+            # At the end of a word it is pronounced as a short "u" (എന്ത് -> enthu),
+            # except after NO_FINAL_U, unless doubled (മനസ്സ് -> manassu).
             if not CONSONANT_RE.match(text, i) and not ("ഀ" <= after <= "ൿ"):
-                if cons != "സ" or doubled:
+                if cons not in NO_FINAL_U or doubled:
                     out.append("u")
         else:
             out.append("a")  # every consonant carries an "a" unless told otherwise

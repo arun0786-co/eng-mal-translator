@@ -129,9 +129,10 @@ one, so word-level BLEU stays low even for reasonable translations.
 casual style: എന്റെ -> ente, ഉണ്ട് -> undu, ഞങ്ങൾ -> njangal. A few rules
 depend on the neighbouring letters: ട after a vowel is d (നിങ്ങളുടെ ->
 ningalude, but ഇഷ്ടം -> ishtam), a consonant followed by ്വ is written
-with w (സ്വന്തം -> swantham), and a single സ at the end of a word is s,
-because those words are nearly all English (ബസ് -> bas, പോലീസ് -> polees,
-but മനസ്സ് -> manassu). Long vowels are doubled (മലയാളം -> malayaalam),
+with w (സ്വന്തം -> swantham), and a word ending in a consonant that native
+words rarely end in (സ, ഷ, ഡ, ഗ, ജ and a few more) gets no final u, since it
+is nearly always English or a name (ബസ് -> bas, സുരേഷ് -> suresh, പ്രസിഡന്റ്
+-> prasidant, but മനസ്സ് -> manassu). Long vowels are doubled (മലയാളം -> malayaalam),
 which is clearer than the common "malayalam" but less casual.
 
 ```

@@ -8,7 +8,7 @@ from manglish import to_manglish
     ("എന്റെ പേര് ജാക്ക് എന്നാണ്.", "ente peru jaakku ennaanu."),
     ("ഞങ്ങൾ കൊച്ചിയിൽ ഉണ്ട്", "njangal kochiyil undu"),
     ("അമ്പലം", "ambalam"),
-    ("ഇംഗ്ലീഷ്", "ingleeshu"),
+    ("ഇംഗ്ലീഷ്", "ingleesh"),
     ("മലയാളം", "malayaalam"),
     # old-style chillu written with ZWJ
     ("\u0d05\u0d35\u0d33\u0d4d\u200d", "aval"),
@@ -30,10 +30,17 @@ from manglish import to_manglish
     ("അച്ഛൻ", "achan"),
     ("വിദ്യാർത്ഥി", "vidyaarthi"),
     ("സംഘം", "sangham"),
-    # a final single സ mostly ends English words, a doubled one native words
+    # endings that native words rarely have mark English words and names: no u
     ("ബസ് സ്റ്റാൻഡിൽ", "bas staandil"),
     ("പോലീസ്", "polees"),
+    ("സുരേഷ്", "suresh"),
+    ("കോവിഡ്", "kovid"),
+    ("ഷോപ്പിംഗ്", "shopping"),
+    ("പ്രസിഡന്റ്", "prasidant"),
+    ("പോസ്റ്റ്", "post"),
+    # ...unless doubled, and other endings keep it
     ("മനസ്സ്", "manassu"),
+    ("പിന്നീട്", "pinneedu"),
     # a zero-width non-joiner between letters is ignored
     ("\u0d13\u0d38\u0d4d\u200c\u0d1f\u0d4d\u0d30\u0d47\u0d32\u0d3f\u0d2f", "ostreliya"),
 ])
