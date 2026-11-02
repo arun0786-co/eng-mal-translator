@@ -10,7 +10,12 @@ python translate.py --manglish "The sun rises."   # Manglish
 python translate.py --both                        # type sentences, get both back
 ```
 
-The repository has no trained weights, so train a model first (see Running).
+The trained weights are not in the repository. Get them from the `model-v2`
+release, or train a model yourself (see Running):
+
+```
+gh release download model-v2 --dir checkpoints   # averaged.pt and spm.model
+```
 
 ## Files
 
