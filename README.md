@@ -119,7 +119,7 @@ python prepare_data.py --corpora pmindia --vocab-size 8000
 python train.py --out checkpoints/pmindia --epochs 30 --warmup 800 --eval-every 600
 ```
 
-The model in Status (training takes 2 to 3 hours on an M4 Pro Mac):
+The model in Status (training took 3 hours 10 minutes on an M4 Pro Mac):
 
 ```
 python download_data.py --corpora samanantar
